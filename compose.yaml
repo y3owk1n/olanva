@@ -4,6 +4,9 @@ name: olanva
 services:
   postgres:
     image: postgres:18
+    # Never waits for the disk, as every test makes and drops a database. If the machine loses power it may have to
+    # be made again: docker compose down -v
+    command: postgres -cfsync=off -cfull_page_writes=off
     environment:
       POSTGRES_USER: olanva
       POSTGRES_PASSWORD: olanva
@@ -11,7 +14,8 @@ services:
     ports: ["5433:5432"]
     volumes: [postgres:/var/lib/postgresql]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U olanva"]
+      # By its address, as the first start has a server for itself that answers only without one.
+      test: ["CMD-SHELL", "pg_isready -U olanva -h 127.0.0.1"]
       interval: 2s
       retries: 30
 
