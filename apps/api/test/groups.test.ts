@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { asSystem, groupMembers, members } from "@olanva/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { harness, type Client } from "./harness.js";
 
 let h: Awaited<ReturnType<typeof harness>>;
@@ -171,4 +171,21 @@ test("B309 an admin downloads everyone and all they can open, and nobody else do
   expect(sheet.find((l) => l.startsWith(una.email))).toMatch(/,yes,no,no,\d{4}-\d\d-\d\d,Ledger,reports,no,Books,$/);
   expect(sheet.find((l) => l.startsWith(w.own.email))).toMatch(/,Ledger,owner,no,their own,$/);
   expect((await una.get("/api/v1/accounts/access.csv")).status).toBe(403);
+});
+
+test("B306 two owners who take each other out at the same moment leave one of them", async () => {
+  for (let i = 0; i < 8; i++) {
+    const { ws, path, users } = await h.workspace({ ann: { role: "owner" } });
+    const list = (await users["owner"]!.get(`${path}/members`)).body.members as { userId: string; email: string }[];
+    const id = (email: string) => list.find((m) => m.email === email.toLowerCase())!.userId;
+    const [a, b] = await Promise.all([
+      users["owner"]!.del(`${path}/members/${id(users["ann"]!.email)}`),
+      users["ann"]!.del(`${path}/members/${id(users["owner"]!.email)}`),
+    ]);
+    expect([a.status, b.status]).toContain(204);
+    const left = await asSystem(h.t.db, (tx) =>
+      tx.execute(sql`select 1 from members where workspace_id = ${ws} and role = 'owner'`),
+    );
+    expect(left.rows).toHaveLength(1);
+  }
 });

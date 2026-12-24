@@ -20,6 +20,13 @@ export function ends(until: string | null, now: Date): Date | null {
 // company's directory gives doesn't count, as it can take them away without asking.
 export async function hasOwner(tx: Tx, ids: string[]): Promise<void> {
   if (!ids.length) return;
+  // Two changes at once take turns, so the second sees what the first did.
+  await tx
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(inArray(workspaces.id, ids))
+    .orderBy(asc(workspaces.id))
+    .for("no key update");
   const left = await tx
     .select({ name: workspaces.name })
     .from(workspaces)
