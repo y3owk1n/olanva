@@ -798,6 +798,8 @@ payload a destination module produces. The tag is the build order step in
   other is. The server's settings can allow names, addresses and ranges.
 - B394 [12] A request to the console's api can bring 2 MB, or 64 MB for a file from someone signed in. More is refused
   without being kept in memory.
+- B395 [12] What can't be kept, such as an id that isn't one or an event nested without end, is refused in words. It is
+  never a fault of the server, and never fails what came beside it.
 - B391 [12] One command backs up all of an install while it runs: the database, every event and its keys. Each backup is
   whole and can be put on a new server, takes room only for what is new, and the oldest go. One that can't be finished is
   never taken for a backup.

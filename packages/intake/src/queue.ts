@@ -13,11 +13,17 @@ const BROKEN = /\\u(0000|d[89a-f])/i;
 
 const fixed = (s: string) => s.replaceAll("\0", "").toWellFormed();
 
-function mended(v: unknown): unknown {
+// Text Postgres can hold, all through it.
+export function mended(v: unknown): unknown {
   if (typeof v === "string") return fixed(v);
   if (Array.isArray(v)) return v.map(mended);
   return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [fixed(k), mended(x)])) : v;
 }
+
+// Whether it holds things in things more than so many deep. No real event comes near, and reading one that does fails.
+export const deeper = (v: unknown, most: number): boolean =>
+  typeof v === "object" && v !== null && (most === 0 || Object.values(v).some((x) => deeper(x, most - 1)));
+export const MAX_DEPTH = 100;
 
 // Queues events from a source: dedup, the plan's verdict, the raw log and the tail (B1, B4, B7).
 // Connector events come here already mapped (D27). also: more work in the same transaction, as a

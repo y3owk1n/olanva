@@ -12,5 +12,5 @@ export {
   type Published,
   type Source,
 } from "./published.js";
-export { enqueue, MAX_EVENT_BYTES } from "./queue.js";
+export { deeper, enqueue, MAX_DEPTH, MAX_EVENT_BYTES, mended } from "./queue.js";
 export type { Family } from "./sites.js";

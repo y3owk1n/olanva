@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
-import { asSystem, cspReports, sources } from "@olanva/db";
+import { asSystem, cspReports, ingestQueue, sources } from "@olanva/db";
 import { freshDatabase, seedConfig, seedSource, type TestDatabase } from "@olanva/testkit";
 import { createIngest } from "../src/app.js";
 
@@ -108,4 +108,34 @@ test("B133 a blocked host is kept only when its destination uses it, and made up
   // One already there is still counted.
   await report("ga4", ["region1.google-analytics.com"]);
   expect((await kept()).find((r) => r.host.startsWith("region1"))!.count).toBe(2);
+});
+
+test("B395 what can't be kept is refused in words, by itself, and a zero character never fails a request", async () => {
+  const { writeKey, workspaceId } = await seedSource(t.db, "browser", ["https://shop.example"]);
+  const app = createIngest(t.db);
+  const send = (path: string, body: string) =>
+    app.request(path, { method: "POST", headers: { origin: "https://shop.example" }, body });
+  const deep = JSON.parse(`${'{"a":'.repeat(3000)}1${"}".repeat(3000)}`) as object;
+  const event = (messageId: string, properties: object) => ({
+    type: "track",
+    event: "E",
+    anonymousId: "a",
+    messageId,
+    properties,
+  });
+  const bad = await send("/v1/batch", JSON.stringify({ writeKey, batch: [event("good", {}), event("deep", deep)] }));
+  expect(bad.status).toBe(400);
+  // So the tag drops that one and sends the rest (B15).
+  expect(await bad.json()).toEqual({ error: "event nested too deep", index: 1 });
+  expect((await send("/v1/batch", JSON.stringify({ writeKey, batch: [event("z", { a: "x\0" })] }))).status).toBe(200);
+  expect((await send("/v1/batch", JSON.stringify({ writeKey: "a\0", batch: [event("k", {})] }))).status).toBe(401);
+  const receipt = { eventId: "a\0", destination: "ga4", outcome: "fired" };
+  expect((await send("/v1/receipts", JSON.stringify({ writeKey, receipts: [receipt] }))).status).toBe(400);
+  const consent = (signals: object) => send("/v1/consent", JSON.stringify({ writeKey, purposes: [], signals }));
+  expect((await consent({ x: "a\0" })).status).toBe(200);
+  expect((await consent(deep)).status).toBe(400);
+  const rows = await asSystem(t.db, (tx) =>
+    tx.select().from(ingestQueue).where(eq(ingestQueue.workspaceId, workspaceId)),
+  );
+  expect(rows.map((r) => r.eventId)).toEqual(["z"]);
 });

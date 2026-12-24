@@ -11,15 +11,21 @@ import { type Deps, authenticate, readJson, tooMany } from "./deps.js";
 // B133: the most hosts kept of one destination, as a host under *.x can be made up.
 const MOST_HOSTS = 50;
 
+const text = (most: number) =>
+  z
+    .string()
+    .max(most)
+    .refine((s) => !s.includes("\0"), "has a character that can't be kept");
+
 const receiptsSchema = z.object({
   writeKey: z.string(),
   receipts: z
     .array(
       z.object({
-        eventId: z.string().min(1).max(200),
-        destination: z.string().min(1).max(63),
+        eventId: text(200).min(1),
+        destination: text(63).min(1),
         outcome: z.enum(["fired", "failed"]),
-        error: z.string().max(500).optional(),
+        error: text(500).optional(),
       }),
     )
     .max(500),
@@ -27,9 +33,9 @@ const receiptsSchema = z.object({
   csp: z
     .array(
       z.object({
-        destination: z.string().min(1).max(63),
-        host: z.string().min(1).max(253),
-        directive: z.string().min(1).max(40),
+        destination: text(63).min(1),
+        host: text(253).min(1),
+        directive: text(40).min(1),
       }),
     )
     .max(50)

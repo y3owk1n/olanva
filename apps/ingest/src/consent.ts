@@ -1,7 +1,7 @@
 import { granted } from "@olanva/consent";
 import { asSystem, ingestQueue } from "@olanva/db";
 import { uuidv7 } from "@olanva/ids";
-import { published } from "@olanva/intake";
+import { MAX_DEPTH, deeper, mended, published } from "@olanva/intake";
 import type { Hono } from "hono";
 import { z } from "zod";
 import { domainOf, gpcOn, withGpc } from "./browser.js";
@@ -21,7 +21,11 @@ import { openPass, passOf } from "./sites.js";
 const consentSchema = z.object({
   writeKey: z.string(),
   purposes: z.array(z.string().max(40)).max(50),
-  signals: z.record(z.string(), z.unknown()).optional(),
+  signals: z
+    .record(z.string(), z.unknown())
+    .refine((s) => !deeper(s, MAX_DEPTH), "nested too deep")
+    .transform((s) => mended(s) as typeof s)
+    .optional(),
   // The landing URL's click ids (B10).
   clickIds: z.record(z.string(), z.string().max(500)).optional(),
   // What a link from another of the business's domains carried (B330).

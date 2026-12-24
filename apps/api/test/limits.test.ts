@@ -45,3 +45,19 @@ test("B394 a request that brings too much is refused, before it is read when nob
   expect((await send(`${path}/imports/preview`, 100, owner)).status).toBe(413);
   expect((await send(`${path}/notes`, 10, owner)).status).toBe(413);
 });
+
+test("B395 an id, day or name that can't be one is answered in words, not as a fault of the server", async () => {
+  const { path, users } = await h.workspace();
+  const me = users["owner"]!;
+  for (const r of [
+    await me.get(`${path}/replays/x`),
+    await me.get(`${path}/versions/99999999999999999999`),
+    await me.get(`${path}/notes?from=2026-13-45`),
+    await me.get(`${path}/events?name=%00`),
+    await me.del(`${path}/alert-rules/x`),
+    await me.post(`${path}/keys`, { name: "a\0b" }),
+  ]) {
+    expect(r.status).toBe(400);
+    expect(r.body.error.message).toContain("can't be read");
+  }
+});

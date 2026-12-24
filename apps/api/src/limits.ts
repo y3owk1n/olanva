@@ -13,3 +13,10 @@ const limit = (most: number) =>
 const small = limit(2);
 export const beforeSignIn: typeof small = (c, next) => (FILES.test(c.req.path) ? next() : small(c, next));
 export const signedIn = limit(64);
+
+// What Postgres answers to an id that isn't one, a day no month has, a number too long or a character it can't hold.
+const ODD = new Set(["22P02", "22P05", "22021", "22007", "22008", "22003"]);
+export function oddInput(err: Error): string | undefined {
+  const why = (err.cause ?? err) as { code?: unknown; message?: string };
+  return typeof why.code === "string" && ODD.has(why.code) ? (why.message ?? why.code) : undefined;
+}

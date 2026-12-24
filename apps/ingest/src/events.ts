@@ -1,6 +1,6 @@
 import { inWorkspace, sourceDays } from "@olanva/db";
 import { deriveEventId } from "@olanva/ids";
-import { MAX_EVENT_BYTES, enqueue } from "@olanva/intake";
+import { MAX_DEPTH, MAX_EVENT_BYTES, deeper, enqueue } from "@olanva/intake";
 import { type Event, batchSchema, eventSchema, pathTypes } from "@olanva/spec";
 import { sql } from "drizzle-orm";
 import type { Context, Hono } from "hono";
@@ -45,6 +45,7 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
 
   const events: Event[] = [];
   for (const [index, raw] of raws.entries()) {
+    if (deeper(raw, MAX_DEPTH)) return c.json({ error: "event nested too deep", index }, 400);
     if (Buffer.byteLength(JSON.stringify(raw)) > MAX_EVENT_BYTES)
       return c.json({ error: "event too large", index }, 400);
     const parsed = eventSchema.safeParse(raw);

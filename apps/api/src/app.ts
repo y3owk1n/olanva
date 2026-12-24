@@ -14,7 +14,7 @@ import { ApiError, type ApiDeps, type Env } from "./context.js";
 import { installPage } from "./checklist.js";
 import { firstAccount } from "./first-account.js";
 import { headers } from "./guard.js";
-import { beforeSignIn, signedIn } from "./limits.js";
+import { beforeSignIn, oddInput, signedIn } from "./limits.js";
 import { metrics } from "./metrics.js";
 import { routes } from "./routes.js";
 import { framedBy, openShare } from "./shares.js";
@@ -36,6 +36,12 @@ export function createApi(deps: ApiDeps) {
     // Better Auth's own refusals, such as a user that already exists.
     if (isAPIError(err))
       return c.json({ error: { message: err.body?.message ?? err.message } }, err.statusCode as ContentfulStatusCode);
+    const odd = oddInput(err);
+    if (odd) {
+      // Said in the log too, as a mistake of ours can look the same.
+      process.stderr.write(`${c.req.method} ${c.req.path} refused: ${odd}\n`);
+      return c.json({ error: { message: "Something in the request can't be read. Check what was sent" } }, 400);
+    }
     process.stderr.write(`${c.req.method} ${c.req.path} failed: ${err.stack ?? err.message}\n`);
     return c.json({ error: { message: "something went wrong on the server" } }, 500);
   });
