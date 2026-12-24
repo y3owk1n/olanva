@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Choice } from "@/components/choice";
 import { count } from "@/lib/format";
 import {
   factName,
@@ -77,18 +77,17 @@ export function Closer({
           Look closer
         </h2>
         <div className="-mx-1 mt-3 overflow-x-auto px-1 pb-1">
-          <Tabs value={tab} onValueChange={(v) => (setTab(v as typeof tab), setAll(false))}>
-            <TabsList aria-label="Look at them by">
-              {(Object.keys(TABS) as By[])
+          <Choice
+            label="Look at them by"
+            options={[
+              ...(Object.keys(TABS) as By[])
                 .filter((k) => k !== "site" || sites > 1)
-                .map((k) => (
-                  <TabsTrigger key={k} value={k}>
-                    {TABS[k].label}
-                  </TabsTrigger>
-                ))}
-              <TabsTrigger value="time">Times</TabsTrigger>
-            </TabsList>
-          </Tabs>
+                .map((k) => [k, TABS[k].label] as const),
+              ["time", "Times"] as const,
+            ]}
+            value={tab}
+            onChange={(v) => (setTab(v), setAll(false))}
+          />
         </div>
         <p className="mt-2 text-sm text-muted-foreground">
           {tab === "time" ? "The days and hours people come and buy, to pick when your ads run." : t.says}

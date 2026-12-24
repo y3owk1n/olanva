@@ -407,7 +407,7 @@ export function Problems({
                       variant="outline"
                       size="sm"
                       disabled={draft.save.isPending}
-                      aria-label={`Add ${r.event} to your list`}
+                      aria-label={`Add to your list, ${r.event}`}
                       onClick={() => change((p) => void (p[r.event] ??= {}))}
                     >
                       <Plus /> Add to your list

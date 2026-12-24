@@ -249,10 +249,7 @@ export function Events() {
                     </TableCell>
                     <TableCell className="max-w-48 max-sm:pr-4">
                       <span
-                        className={cn(
-                          "block truncate",
-                          same ? "text-muted-foreground/50" : e.person || e.userId ? "" : "text-muted-foreground",
-                        )}
+                        className={cn("block truncate", (same || !(e.person || e.userId)) && "text-muted-foreground")}
                       >
                         {person}
                       </span>
@@ -384,7 +381,7 @@ export function EventView() {
             ) : (
               <span>{who({ userId: body["userId"] as string, anonymousId: body["anonymousId"] as string })}</span>
             )}
-            <CopyButton value={e.eventId} label="Copy the event id" text="Copy id" />
+            <CopyButton value={e.eventId} label="Copy id of this event" text="Copy id" />
           </>
         }
       />

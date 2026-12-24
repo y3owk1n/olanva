@@ -177,7 +177,7 @@ test("B306 B307 B308 an admin groups workspaces and gives one person all of them
   };
   await add(sam.email, "Marketer", "2099-03-14");
   await add(fay.email, "Reports");
-  await expect(page.getByRole("button", { name: `When access ends for ${sam.email.toLowerCase()}` })).toHaveText(
+  await expect(page.getByRole("button", { name: `when access ends for ${sam.email.toLowerCase()}` })).toHaveText(
     "Until Mar 14, 2099",
   );
   await shot(page, "group");
@@ -464,12 +464,12 @@ test("B383 a dot says something is new until What's new is opened, and it links 
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${own}`);
   const account = page.getByRole("button", { name: /^Your account/ });
-  await expect(account).toHaveAccessibleName("Your account");
+  await expect(account).toHaveAccessibleName(`Your account ${mia.email.toLowerCase()}`);
 
   // As after an upgrade that brought them all.
   await page.evaluate(() => localStorage.setItem("ol-news-seen", "0"));
   await page.reload();
-  await expect(account).toHaveAccessibleName("Your account, with something new");
+  await expect(account).toHaveAccessibleName(`Your account, with something new ${mia.email.toLowerCase()}`);
   await account.click();
   await page.getByRole("menuitem", { name: /What's new/ }).click();
   const news = page.getByRole("dialog", { name: "What's new" });
@@ -479,7 +479,7 @@ test("B383 a dot says something is new until What's new is opened, and it links 
   await expect(page).toHaveURL(`${app.url}/w/${own}/performance`);
   await expect(news).toHaveCount(0);
   await page.reload();
-  await expect(account).toHaveAccessibleName("Your account");
+  await expect(account).toHaveAccessibleName(`Your account ${mia.email.toLowerCase()}`);
 
   // Outside a workspace there is no page to open.
   await page.goto(`${app.url}/tools`);

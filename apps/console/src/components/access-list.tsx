@@ -140,7 +140,7 @@ function Ends({
           variant="ghost"
           size="sm"
           className={m.until ? "" : "text-muted-foreground"}
-          aria-label={`When access ends for ${m.email}`}
+          aria-label={`${m.until ? `Until ${shown(m.until)}` : "No end"}, when access ends for ${m.email}`}
         >
           <CalendarClock /> {m.until ? `Until ${shown(m.until)}` : "No end"}
         </Button>

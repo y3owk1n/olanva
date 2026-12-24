@@ -8,7 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Choice } from "@/components/choice";
 import { Week, tone } from "@/components/week";
 import { type Health, type MatchShares, type PathCounts, type Traffic, call, get } from "@/lib/api";
 import { DayCounts } from "@/lib/day-counts";
@@ -46,12 +46,15 @@ export function HealthPage() {
         title="Health"
         lede={(h.data && verdict(h.data, win)) ?? "Whether what happened on your site got to your tools."}
       >
-        <Tabs value={win} onValueChange={(v) => setWin(v as typeof win)}>
-          <TabsList>
-            <TabsTrigger value="24h">24 hours</TabsTrigger>
-            <TabsTrigger value="7d">7 days</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <Choice
+          label="Time to show"
+          options={[
+            ["24h", "24 hours"],
+            ["7d", "7 days"],
+          ]}
+          value={win}
+          onChange={setWin}
+        />
       </PageHeader>
       {h.error && <Failed error={h.error} retry={() => h.refetch()} />}
       {h.data && <TrafficLine t={h.data.traffic[win]} />}

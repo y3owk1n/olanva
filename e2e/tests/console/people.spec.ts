@@ -223,7 +223,7 @@ test("B214 a marketer finds a person by any identifier and sees what they did, a
   const ann = page.getByRole("list", { name: "People" }).getByRole("listitem").filter({ hasText: "Ann Lee" });
   await expect(ann).toContainText("Paid search, brand");
   await expect(ann).toContainText("$80");
-  await page.getByRole("tab", { name: "Spent the most" }).click();
+  await page.getByRole("radio", { name: "Spent the most" }).click();
   await expect(ann).toContainText("$80");
   await page.getByLabel("Find a person").fill("nobody@shop.example");
   await page.getByLabel("Find a person").press("Enter");
@@ -401,9 +401,9 @@ test("B339 a marketer goes through the leads, marks one won with its worth, and 
   await page.getByLabel("What it was worth").fill("4500");
   await page.getByRole("button", { name: "Mark as won" }).click();
   await expect(row("farah")).toHaveCount(0);
-  await page.getByRole("tab", { name: "Won 1" }).click();
+  await page.getByRole("radio", { name: "Won 1" }).click();
   await expect(row("farah")).toContainText("RM 4,500. Counted and sent in 5 minutes");
-  await page.getByRole("tab", { name: "All 2" }).click();
+  await page.getByRole("radio", { name: "All 2" }).click();
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(row("wei")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);

@@ -70,7 +70,7 @@ export function AdCostsPage() {
                       name={p.platform}
                       title={named(p.platform)}
                       icon={p.platform === "other" ? Megaphone : undefined}
-                      className={cn(!using(p) && "opacity-55 grayscale")}
+                      className={cn(!using(p) && "opacity-70 grayscale")}
                     />
                     <div>
                       <p className={cn("font-semibold", !using(p) && "font-medium text-muted-foreground")}>

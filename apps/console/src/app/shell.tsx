@@ -188,11 +188,12 @@ function WorkspaceSwitcher({ current, all, admin }: { current: Workspace; all: W
   const navigate = useNavigate();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        className="flex w-full items-center gap-2.5 rounded-md border bg-card px-2.5 py-2 text-left shadow-xs outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        aria-label="Workspace"
-      >
-        <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary text-sm font-semibold text-primary-foreground">
+      <DropdownMenuTrigger className="flex w-full items-center gap-2.5 rounded-md border bg-card px-2.5 py-2 text-left shadow-xs outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        <span className="sr-only">Workspace</span>
+        <span
+          aria-hidden
+          className="grid size-8 shrink-0 place-items-center rounded-md bg-primary text-sm font-semibold text-primary-foreground"
+        >
           {current.name.slice(0, 1).toUpperCase()}
         </span>
         <span className="min-w-0 flex-1">

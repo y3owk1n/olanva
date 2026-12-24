@@ -245,7 +245,7 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
                 <div className="-ml-2">
                   <CopyButton
                     value={`Could you turn on ${title} for ${names(workspaces.map((w) => w.name))}? ${location.origin}/tools?tool=${tool.id}`}
-                    label="Copy a request for an admin"
+                    label="Copy request for an admin"
                     text="Copy request"
                   />
                 </div>
@@ -311,7 +311,7 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
               <div className="-ml-2">
                 <CopyButton
                   value={`Could you add ${title} to Olanva? We'd like to use it. You can see what it does and install it here: ${location.origin}/tools?package=${encodeURIComponent(pkg)}`}
-                  label="Copy a request for an admin"
+                  label="Copy request for an admin"
                   text="Copy request"
                 />
               </div>

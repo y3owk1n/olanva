@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Choice } from "@/components/choice";
 import { call, type Workspace } from "@/lib/api";
 import type { Side } from "@/lib/insights";
 import { can, showError, useWorkspace } from "@/lib/workspace";
@@ -129,15 +129,12 @@ export function BuyersPicker({
 export function SidePicker({ views, side, onChange }: { views: Side[]; side: Side; onChange: (s: Side) => void }) {
   if (views.length < 2) return null;
   return (
-    <Tabs value={side} onValueChange={(v) => onChange(v as Side)}>
-      <TabsList aria-label="What to show">
-        {SIDES.map((s) => (
-          <TabsTrigger key={s.side} value={s.side}>
-            {s.label}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-    </Tabs>
+    <Choice
+      label="What to show"
+      options={SIDES.map((s) => [s.side, s.label] as const)}
+      value={side}
+      onChange={onChange}
+    />
   );
 }
 

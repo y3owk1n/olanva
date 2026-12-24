@@ -3,7 +3,7 @@ import { CalendarDays } from "lucide-react";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Choice } from "@/components/choice";
 import { asked, NAMED, RANGES, spanOf } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 
@@ -38,15 +38,12 @@ export function RangePicker({
   }
   return (
     <div className="flex items-center gap-1.5">
-      <Tabs value={own ? "" : days} onValueChange={onChange}>
-        <TabsList aria-label="Time to show">
-          {Object.entries(RANGES).map(([k, label]) => (
-            <TabsTrigger key={k} value={k}>
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      <Choice
+        label="Time to show"
+        options={Object.entries(RANGES)}
+        value={own ? undefined : days}
+        onChange={onChange}
+      />
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button

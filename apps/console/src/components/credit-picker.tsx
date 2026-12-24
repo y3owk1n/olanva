@@ -1,13 +1,16 @@
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Choice } from "@/components/choice";
 import type { Model } from "@/lib/insights";
 
 export function CreditPicker({ model, onChange }: { model: Model; onChange: (m: Model) => void }) {
   return (
-    <Tabs value={model} onValueChange={(v) => onChange(v as Model)}>
-      <TabsList aria-label="Which visit gets the credit">
-        <TabsTrigger value="last">Last visit</TabsTrigger>
-        <TabsTrigger value="first">First visit</TabsTrigger>
-      </TabsList>
-    </Tabs>
+    <Choice
+      label="Which visit gets the credit"
+      options={[
+        ["last", "Last visit"],
+        ["first", "First visit"],
+      ]}
+      value={model}
+      onChange={onChange}
+    />
   );
 }

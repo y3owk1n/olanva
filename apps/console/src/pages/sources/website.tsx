@@ -84,7 +84,7 @@ export function Addresses({ source }: { source: Source }) {
                   size="sm"
                   disabled={busy}
                   onClick={() => void add(a.origin)}
-                  aria-label={`Add ${hostOf(a.origin)}`}
+                  aria-label={`Add it, ${hostOf(a.origin)}`}
                 >
                   Add it
                 </Button>

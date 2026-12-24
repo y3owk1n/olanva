@@ -88,9 +88,9 @@ export function Account({
           <Button
             variant="ghost"
             className={compact ? "h-auto gap-2 px-2 py-1.5" : "h-auto w-full justify-start gap-2.5 px-2 py-2"}
-            aria-label={news.fresh ? "Your account, with something new" : "Your account"}
           >
-            <span className="relative">
+            <span className="sr-only">Your account{news.fresh > 0 && ", with something new"}</span>
+            <span className="relative" aria-hidden>
               <Avatar className="size-7 rounded-md">
                 <AvatarFallback className="rounded-md bg-primary text-[11px] font-semibold text-primary-foreground">
                   {initials(email)}

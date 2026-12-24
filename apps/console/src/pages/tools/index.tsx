@@ -251,7 +251,7 @@ function NoMatch({ search, admin, onClear }: { search: string; admin: boolean; o
         {search && !admin && (
           <CopyButton
             value={`Could you add ${search} to Olanva? We'd like to send our events to it. Tools are added at ${location.origin}/tools`}
-            label="Copy a request for an admin"
+            label="Copy request for an admin"
             text="Copy request"
           />
         )}

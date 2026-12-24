@@ -139,7 +139,7 @@ export function TurnOnTwoStep({ page = false, onDone }: { page?: boolean; onDone
         ))}
       </ul>
       <div className="-ml-2">
-        <CopyButton value={made.backupCodes.join("\n")} label="Copy the backup codes" text="Copy them" />
+        <CopyButton value={made.backupCodes.join("\n")} label="Copy them, the backup codes" text="Copy them" />
       </div>
       {foot(
         <Button

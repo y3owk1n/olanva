@@ -9,7 +9,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Choice } from "@/components/choice";
 import { PageHeader } from "@/app/shell";
 import { idKind, JoinDialog, SplitDialog, tieWords, type Tie } from "@/components/people-match";
 import { Story } from "@/components/story";
@@ -155,15 +155,12 @@ export function Profiles() {
           </InputGroup>
         </form>
         {!q && (
-          <Tabs value={show} onValueChange={(v) => setParams(v === "seen" ? {} : { show: v })}>
-            <TabsList aria-label="Who to show">
-              {Object.entries(SHOW).map(([k, label]) => (
-                <TabsTrigger key={k} value={k}>
-                  {label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+          <Choice
+            label="Who to show"
+            options={Object.entries(SHOW) as [Show, string][]}
+            value={show}
+            onChange={(v) => setParams(v === "seen" ? {} : { show: v })}
+          />
         )}
       </div>
       {!q && <Twice />}

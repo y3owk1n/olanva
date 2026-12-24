@@ -188,7 +188,7 @@ test("B63 an event's page says what it should carry, and tracking lists what bro
   await page.reload();
   await page.goto(`${app.url}/w/${ws}/tracking?tab=problems`);
   await expect(page.getByRole("heading", { name: "2 events come in that aren't on your list" })).toBeVisible();
-  await page.getByRole("button", { name: "Add Quote Sent to your list" }).click();
+  await page.getByRole("button", { name: "Add to your list, Quote Sent" }).click();
   await expect(list.getByRole("listitem").filter({ hasText: "Quote Sent" })).toContainText("Solved when you publish");
   await page.getByRole("button", { name: "Add it", exact: true }).click();
   await expect(page.getByRole("heading", { name: /on your list$/ })).toHaveCount(0);

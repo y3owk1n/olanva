@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Choice } from "@/components/choice";
 import { count, plural } from "@/lib/format";
 import { money, useTimes, type Hour, type Model, type Only, type Side } from "@/lib/insights";
 
@@ -43,12 +43,15 @@ export function Times({ days, model, view, only }: { days: string; model: Model;
             ? `Most ${what} come on ${DAYS[day[0] - 1]}s, and most in a day around ${clock(hour![0])}.`
             : `No ${what} in this time.`}
         </p>
-        <Tabs value={by} onValueChange={(v) => setBy(v as typeof by)}>
-          <TabsList aria-label="What to count">
-            <TabsTrigger value="orders">{leads ? "Leads" : "Orders"}</TabsTrigger>
-            <TabsTrigger value="visits">Visits</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <Choice
+          label="What to count"
+          options={[
+            ["orders", leads ? "Leads" : "Orders"],
+            ["visits", "Visits"],
+          ]}
+          value={by}
+          onChange={setBy}
+        />
       </div>
       <div className="relative mt-4 overflow-x-auto" onPointerLeave={() => setAt(undefined)}>
         <table

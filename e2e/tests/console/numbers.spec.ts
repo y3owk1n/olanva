@@ -59,7 +59,7 @@ test("B248 B251 B282 a business that sells both ways follows its leads to custom
   // A shop by default, which is told about its leads and shows them in one click.
   await expect(page.getByText("You're getting leads too.")).toBeVisible();
   await page.getByRole("button", { name: "Show leads" }).click();
-  await page.getByRole("tab", { name: "Leads", exact: true }).click();
+  await page.getByRole("radio", { name: "Leads", exact: true }).click();
   await expect(page.getByRole("tab", { name: /^Won revenue/ })).toContainText("$9,000");
   await expect(page.getByRole("list", { name: "Channels" }).getByRole("listitem").first()).toContainText(
     "Paid social2 leads, 1 qualified, 1 won$9,000",
@@ -87,7 +87,7 @@ test("B248 B251 B282 a business that sells both ways follows its leads to custom
   );
 
   await page.getByRole("link", { name: "Journeys" }).click();
-  await page.getByRole("tab", { name: "Leads", exact: true }).click();
+  await page.getByRole("radio", { name: "Leads", exact: true }).click();
   await expect(page.getByText("1 person became a lead but hasn't been qualified yet.")).toBeVisible();
   await page.getByRole("link", { name: "Make an audience of them" }).click();
   await expect(page.getByLabel("Name")).toHaveValue("Became a lead, not qualified yet");
@@ -251,7 +251,7 @@ test("B318 B319 B320 B327 a marketer narrows Performance to one country and othe
   await expect(page.getByText("2 people on your site now")).toBeVisible();
   const numbers = page.getByRole("region", { name: "Your numbers" });
   await expect(numbers).toContainText("$140");
-  await page.getByRole("tab", { name: "Countries" }).click();
+  await page.getByRole("radio", { name: "Countries" }).click();
   await page.getByRole("table", { name: "Countries" }).getByRole("button", { name: "Singapore" }).click();
   await expect(numbers).toContainText("$40");
   await page.getByRole("button", { name: "Other dates" }).click();
@@ -261,7 +261,7 @@ test("B318 B319 B320 B327 a marketer narrows Performance to one country and othe
   await page.goto(`${app.url}/w/${ws}/performance?days=1&only.country=SG`);
   await expect(numbers).toContainText("$40");
   await page.getByRole("button", { name: "Stop showing only Singapore" }).click();
-  await page.getByRole("tab", { name: "Times" }).click();
+  await page.getByRole("radio", { name: "Times" }).click();
   await expect(page.getByText(/^Most orders come on \w+days, and most in a day around/)).toBeVisible();
   await expect(numbers).toContainText("$140");
   await page.setViewportSize({ width: 390, height: 800 });
@@ -313,7 +313,7 @@ test("B329 a marketer compares the shop with its landing pages, and catches an e
   const pages = page.getByRole("table", { name: "Landing pages" });
   await expect(pages.getByRole("row").nth(1)).toContainText("lp.example");
   if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/sites-pages.png`, fullPage: true });
-  await page.getByRole("tab", { name: "Your sites" }).click();
+  await page.getByRole("radio", { name: "Your sites" }).click();
   await page.getByRole("table", { name: "Your sites" }).getByRole("button", { name: "lp.example" }).click();
   await expect(page.getByRole("region", { name: "Your numbers" })).toContainText("$100");
   await expect(page.getByRole("list", { name: "Only showing" })).toContainText("lp.example");

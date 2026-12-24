@@ -137,10 +137,9 @@ export function TrackingPage() {
                       size="sm"
                       className="bg-card"
                       disabled={!edit}
-                      aria-label={`Add ${e.name}`}
                       onClick={() => change((p) => void (p[e.name] = {}))}
                     >
-                      <Plus className="text-muted-foreground" /> {e.name}{" "}
+                      <Plus className="text-muted-foreground" /> <span className="sr-only">Add</span> {e.name}{" "}
                       <span className="font-normal text-muted-foreground">{count(e.count)}</span>
                     </Button>
                   </li>

@@ -23,7 +23,7 @@ import {
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Choice } from "@/components/choice";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { call, get } from "@/lib/api";
 import { ago, count, when } from "@/lib/format";
@@ -98,18 +98,23 @@ export function LeadsPage() {
       ) : (
         <>
           <div className="mb-4 max-w-full overflow-x-auto pb-1">
-            <Tabs value={tab} onValueChange={(v) => pick(v as typeof tab)}>
-              <TabsList aria-label="Which leads">
-                {TABS.map(([id, label]) => (
-                  <TabsTrigger key={id} value={id}>
-                    {label}{" "}
-                    <span className="ml-1 text-muted-foreground tabular-nums">
-                      {count(id === "all" ? all : r.counts[id])}
-                    </span>
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
+            <Choice
+              label="Which leads"
+              options={TABS.map(
+                ([id, label]) =>
+                  [
+                    id,
+                    <>
+                      {label}{" "}
+                      <span className="text-muted-foreground tabular-nums">
+                        {count(id === "all" ? all : r.counts[id])}
+                      </span>
+                    </>,
+                  ] as const,
+              )}
+              value={tab}
+              onChange={pick}
+            />
           </div>
           {r.leads.length === 0 ? (
             <p className="rounded-xl border border-dashed px-5 py-10 text-center text-muted-foreground">

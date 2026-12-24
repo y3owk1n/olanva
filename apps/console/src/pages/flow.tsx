@@ -12,7 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Choice } from "@/components/choice";
 import { call, type Destination } from "@/lib/api";
 import { CALLS, count, keyLabel } from "@/lib/format";
 import { heldWords, legOf, SPANS, useReach, type Leg } from "@/lib/reach";
@@ -46,15 +46,7 @@ export function FlowPage() {
     );
   const header = (
     <PageHeader title="What goes where" lede="Every event that came in, and whether each tool got it.">
-      <Tabs value={days} onValueChange={(d) => set({ days: d })}>
-        <TabsList aria-label="Time to show">
-          {Object.entries(SPANS).map(([k, label]) => (
-            <TabsTrigger key={k} value={k}>
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      <Choice label="Time to show" options={Object.entries(SPANS)} value={days} onChange={(d) => set({ days: d })} />
       <Button asChild variant="outline">
         <Link to="../health#alerts" relative="path">
           <BellRing /> Get told when one fails

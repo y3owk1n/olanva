@@ -115,7 +115,7 @@ export function AddDestination() {
                     )}
                     <CopyButton
                       value={`Could you add ${search.trim() || "this tool"} to Olanva as a plugin? We'd like to send our events to it. Tools are added at ${location.origin}/tools`}
-                      label="Copy a request for a plugin"
+                      label="Copy request for a plugin"
                       text="Copy request"
                     />
                   </div>
@@ -202,7 +202,7 @@ function NotInstalled({ plugin, onBack }: { plugin: Wanted; onBack: () => void }
         ) : (
           <CopyButton
             value={`Could you ${plugin.installed ? `turn on ${plugin.title} for ${ws.name}` : `add ${plugin.title} to Olanva`}? We'd like to send our events to it: ${location.origin}/tools?package=${encodeURIComponent(plugin.package)}`}
-            label="Copy a request for an admin"
+            label="Copy request for an admin"
             text="Copy request"
           />
         )}
