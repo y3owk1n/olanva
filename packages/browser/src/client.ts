@@ -90,6 +90,9 @@ const MAX_REQUEST_BYTES = 400 * 1024;
 // sendBeacon queues at most 64 KB at a time.
 const MAX_BEACON_BYTES = 60 * 1024;
 
+// B399: how many letters the queue may take of the site's own storage, about a tenth of it.
+const MAX_KEPT = 500_000;
+
 const CAMPAIGN_KEY = "ol_campaign";
 
 // This tab's visit, for the landing campaign (B215).
@@ -180,8 +183,16 @@ export function createClient(opts: ClientOptions) {
   let backoff = 0;
 
   const save = () => {
+    // The newest, as an ad blocker can keep the collector away from someone for good.
+    const kept: string[] = [];
+    let room = MAX_KEPT;
+    for (let i = queue.length - 1; i >= 0; i--) {
+      const e = JSON.stringify(queue[i]);
+      if ((room -= e.length + 1) < 0) break;
+      kept.unshift(e);
+    }
     try {
-      if (queue.length) store?.setItem(key, JSON.stringify(queue));
+      if (kept.length) store?.setItem(key, `[${kept.join()}]`);
       else store?.removeItem(key);
     } catch {
       // storage full or blocked, the memory queue still sends

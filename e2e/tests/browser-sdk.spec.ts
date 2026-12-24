@@ -81,6 +81,32 @@ test("B396 events in any script that piled up while offline all arrive", async (
   await expect.poll(async () => (await queued(ids)).length, { timeout: 20_000 }).toBe(90);
 });
 
+test("B399 the tag leaves room in the site's own storage when the collector is never reached, and keeps the newest", async ({
+  page,
+}) => {
+  await page.route("**/v1/batch", (r) => r.abort());
+  await page.goto(site.origin);
+  await loaded(page);
+  const fill = () =>
+    page.evaluate(() => {
+      const f = (window as unknown as { olanva: { track: Call } }).olanva;
+      return Array.from({ length: 300 }, () => f.track("B399 Viewed", { text: "x".repeat(1500) }));
+    });
+  const used = () =>
+    page.evaluate(() => Object.entries(localStorage).reduce((n, [k, v]) => n + k.length + String(v).length, 0));
+  await fill();
+  await expect.poll(used).toBeGreaterThan(400_000);
+  // The next page takes over what this one left.
+  await page.goto(site.origin);
+  await loaded(page);
+  const ids = await fill();
+  await expect.poll(used).toBeGreaterThan(400_000);
+  expect(await used()).toBeLessThan(510_000);
+  await page.unroute("**/v1/batch");
+  await page.goto(`${site.origin}/?back`);
+  await expect.poll(async () => (await queued(ids.slice(-100))).length, { timeout: 20_000 }).toBe(100);
+});
+
 test("B170 an event is recorded as through the own-origin path only when the page posts to its own origin", async ({
   page,
 }) => {
