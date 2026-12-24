@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { Config, Draft, PlanEntry } from "@/lib/api";
-import { ago, count } from "@/lib/format";
+import { ago, count, sentence, sourceName } from "@/lib/format";
 import { arrival, means, track, type Tracked } from "@/lib/tracking";
 import { ruleName } from "@/lib/format";
 import { useReach } from "@/lib/reach";
@@ -171,7 +171,7 @@ export function TrackedEventPage() {
               {t.sources.map((s) => (
                 <li key={s} className="flex items-center gap-2 px-4 py-3">
                   <span className="size-2 rounded-full bg-flow" aria-hidden />
-                  <Senders names={[s]} />
+                  <Senders names={[s]} among={t.sources} />
                 </li>
               ))}
               {!t.rules.length && !t.sources.length && (
@@ -339,16 +339,22 @@ function Way({ t, d, edit, setUp }: { t: Tracked; d: Draft; edit: boolean; setUp
 }
 
 // Who sends it, by what they are. The source's own name is for telling two of a kind apart.
-function Senders({ names }: { names: string[] }) {
+function Senders({ names, among = [] }: { names: string[]; among?: string[] }) {
   const sources = useSources().data ?? [];
-  const words = names.map((n) => {
+  const word = (n: string) => {
     const s = sources.find((x) => x.name === n);
-    return s?.type === "browser" ? "your website" : s?.type === "server" ? "your server" : n;
-  });
-  const text = [...new Set(words)].join(" and ");
+    if (s?.type === "browser") return "your website";
+    if (s?.type === "server") return "your server";
+    // Our own words, such as A file, go on inside a sentence. A name someone gave stays as it is.
+    const known = sourceName(n);
+    return known === n ? n : known.replace(/^./, (c) => c.toLowerCase());
+  };
+  const words = [...new Set(names.map(word))];
+  const two = names.length === 1 && among.filter((n) => word(n) === words[0]).length > 1;
   return (
     <p>
-      {text.charAt(0).toUpperCase() + text.slice(1)} {new Set(words).size > 1 ? "send" : "sends"} it
+      {sentence(new Intl.ListFormat("en").format(words))} {words.length > 1 ? "send" : "sends"} it
+      {two && <span className="text-muted-foreground">, as {names[0]}</span>}
     </p>
   );
 }

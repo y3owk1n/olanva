@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "What sends each event is named the same everywhere",
+    says: "On an event's page, two servers both read as Your server, and a file as csv-import. Each now has its name beside it, as on Sources.",
+    to: "tracking",
+  },
+  {
+    on: "2026-12-24",
     title: "A link to a workspace that isn't yours says so",
     says: "Opening a colleague's link to a workspace you aren't in only showed your own list, with no word on why. It now says to ask someone in it to add you.",
   },
