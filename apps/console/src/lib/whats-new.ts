@@ -10,6 +10,11 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "Every page fits a tablet and a phone",
+    says: "On a tablet the menu took so much room that Home, Consent, Leads and Landing pages were cut off at the side. It folds away there now, as on a phone. A test of two long page addresses fits a phone too.",
+  },
+  {
+    on: "2026-12-24",
     title: "A corrected file can be chosen again",
     says: "After fixing a file and saving it under the same name, choosing it again did nothing, and the old rows went in. It is read again now. An Excel file is also told apart from a CSV, and says what to do. Under Import a file, its columns are guessed again when you say each row is an event, so an order number is known as one.",
     to: "offline",

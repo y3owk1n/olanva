@@ -110,7 +110,7 @@ export function Shell() {
           </SidebarFooter>
         </Sidebar>
         <SidebarInset className="min-w-0">
-          <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background/95 px-4 py-2.5 backdrop-blur md:hidden">
+          <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-background/95 px-4 py-2.5 backdrop-blur lg:hidden">
             <SidebarTrigger aria-label="Open menu" />
             <Wordmark className="text-lg" />
             <span className="ml-auto truncate text-sm text-muted-foreground">{ws.name}</span>

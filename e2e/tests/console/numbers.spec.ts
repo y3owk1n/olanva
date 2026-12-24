@@ -504,6 +504,19 @@ test("B335 a marketer tests two pages behind one link, and keeps the better one"
   await page.setViewportSize({ width: 390, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await shot("test-phone");
+  // A long address in it is cut short, and doesn't push the page wider than the phone.
+  await asSystem(app.t.db, (tx) =>
+    tx
+      .update(pageTests)
+      .set({ a: "https://a-shop-with-a-very-long-name-of-its-own.example/spring" })
+      .where(eq(pageTests.workspaceId, ws)),
+  );
+  await page.reload();
+  await expect(run).toContainText("a-shop-with-a-very-long-name-of-its-own.example");
+  for (const width of [390, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
   await run.getByRole("button", { name: "Keep shop.example/spring-2" }).click();
   await page.getByRole("button", { name: "Keep this page", exact: true }).last().click();
   await expect(run).toContainText("Ended");

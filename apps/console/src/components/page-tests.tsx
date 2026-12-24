@@ -69,7 +69,7 @@ export function PageTests() {
       toast.success(`Everyone gets ${bare(t[keep].url)} now`);
     }, showError);
   return (
-    <ul aria-label="Tests" className="mb-6 grid gap-4">
+    <ul aria-label="Tests" className="mb-6 grid grid-cols-[minmax(0,1fr)] gap-4">
       {list.map((t) => (
         <li key={t.id} aria-label={t.name} className="rounded-xl border bg-card p-5 md:p-6">
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
@@ -111,7 +111,7 @@ export function PageTests() {
               so the campaign gets its credit.
             </p>
           )}
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
             {(["a", "b"] as const).map((k) => {
               const x = t[k];
               const won = t.kept === k || (!t.endedAt && t.state === k);
@@ -157,7 +157,7 @@ export function PageTests() {
               ) : (
                 <Hourglass className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
               )}
-              <span className="max-w-[72ch]">{says(t)}</span>
+              <span className="max-w-[72ch] min-w-0 wrap-anywhere">{says(t)}</span>
             </p>
           )}
         </li>
