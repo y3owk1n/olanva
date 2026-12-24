@@ -41,7 +41,13 @@ export function mailerFromEnv(): Mailer | undefined {
     process.stderr.write("OLANVA_SMTP_URL is set but OLANVA_MAIL_FROM is not\n");
     process.exit(1);
   }
-  const transport = createTransport(url);
+  // One that goes silent is given up on soon, as every alert waits its turn behind the one being sent.
+  const transport = createTransport({
+    url,
+    connectionTimeout: 15_000,
+    greetingTimeout: 15_000,
+    socketTimeout: 30_000,
+  });
   return async (to, subject, text, html) => {
     await transport.sendMail({ from, to, subject, text, ...(html && { html }) });
   };
