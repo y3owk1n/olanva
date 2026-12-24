@@ -1200,6 +1200,8 @@ payload a destination module produces. The tag is the build order step in
   part that couldn't load is said, with a way to try again, and never shown as nothing there. What was read before,
   and what someone is typing, stays when a later read fails.
 - B403 [12] Pressing a button twice makes one thing, such as one note, one link or one key.
+- B404 [12] An open page that couldn't be read again says it isn't up to date and from when what it shows is, and
+  that someone is offline when they are. It keeps trying, and the words go once it is fresh.
 - B405 [12] What someone moves to with the keyboard is never hidden under the unpublished changes.
 - B250 [12] A workspace whose events have started leads its home page with its
   numbers, with the setup steps still left beside them.

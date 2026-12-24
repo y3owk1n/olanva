@@ -732,6 +732,26 @@ test("B402 an open page and what is typed in it stay when a later read fails", a
   await page.clock.fastForward(1_000);
   await expect(page.getByText(/couldn't load/)).toBeHidden();
   await expect(name).toHaveValue("Half ty");
+  // B404: and says so, until it reads again by itself.
+  const old = page.getByText("This page isn't up to date");
+  await expect(old).toBeVisible();
+  await expect(page.getByText(/^Some of what you see is from \d+:\d\d/)).toBeVisible();
+  await page.unroute("**/api/v1/**");
+  await page.clock.fastForward(31_000);
+  await expect(old).toBeHidden();
+  await expect(name).toHaveValue("Half ty");
+});
+
+test("B404 someone offline is told, until they are back", async ({ page, context }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Train shop", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/destinations`);
+  await expect(page.getByRole("heading", { name: "Destinations" })).toBeVisible();
+  await context.setOffline(true);
+  await expect(page.getByText("You're offline")).toBeVisible();
+  await context.setOffline(false);
+  await expect(page.getByText("You're offline")).toBeHidden();
 });
 
 test("B405 what the keyboard moves to is never under the unpublished changes", async ({ page }) => {

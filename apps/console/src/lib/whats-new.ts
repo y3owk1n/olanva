@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "A page says when it isn't up to date",
+    says: "If your connection dropped, or Olanva didn't answer, an open page kept its old numbers without a word. Now a note in the corner says so, with the time they are from. It keeps trying, and goes once the page is fresh.",
+    to: "performance",
+  },
+  {
+    on: "2026-12-24",
     title: "The keyboard stays in sight",
     says: "Moving through a page with the Tab key could land on a button hidden under your unpublished changes. The page now scrolls so you always see where you are.",
     to: "spend",
