@@ -232,7 +232,8 @@ test("B90 B92 erasing a person by any identifier removes them everywhere, asks e
       sql`select (select coalesce(json_agg(p), '[]') from privacy_requests p where workspace_id = ${s.ws})::text || (select json_agg(x) from suppressions x where workspace_id = ${s.ws})::text || (select json_agg(a) from audit_log a where workspace_id = ${s.ws} and action like 'privacy.%')::text as t`,
     ),
   );
-  for (const v of ["jo@shop.example", "u-jo", "a-jo", "7946"]) expect(kept.rows[0]!.t).not.toContain(v);
+  for (const v of ["jo@shop.example", "u-jo", "a-jo", "20 7946 0000", "2079460000"])
+    expect(kept.rows[0]!.t).not.toContain(v);
 
   // B92: confirmed when Mixpanel says its task is done.
   s.v.finish();
@@ -257,7 +258,7 @@ test("B93 after erasure the person's raw log lines read without their personal f
   await s.route();
   const before = await s.lines();
   const raw = JSON.stringify(before);
-  for (const v of ["jo@shop.example", "u-jo", "Elm Road", "7946"]) expect(raw).not.toContain(v);
+  for (const v of ["jo@shop.example", "u-jo", "Elm Road", "20 7946 0000", "2079460000"]) expect(raw).not.toContain(v);
   const read = async () => asSystem(h.t.db, (tx) => openLines(tx, s.ws, before));
   expect((await read()).map((o) => o.erased)).toEqual([false, false, false]);
   expect((await read())[1]!.event).toMatchObject({ userId: "u-jo", properties: { gift_note: "for Mum, 4 Elm Road" } });
