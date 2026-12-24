@@ -5,17 +5,18 @@ Run these in the folder that has your `compose.yaml`.
 ## Upgrade
 
 Olanva is in alpha, so any upgrade can break something, and a database can't
-go back to an older version. [Back up](#back-up) first, and read what changed in the
+go back to an older version. So it starts with a [backup](#back-up). Read what changed in the
 [releases](https://github.com/y3owk1n/olanva/releases). Your marketers find what is new for them
 under **What's new** in the account menu.
 
 ```sh
 curl -fsSLO https://github.com/y3owk1n/olanva/releases/latest/download/compose.yaml
+mkdir -p backups && docker compose run --rm backup
 docker compose run --rm setup && docker compose up -d
 ```
 
-The first command changes the database while the version you have goes on collecting. It is all or nothing:
-when it can't, it says why, nothing has changed, and what you have still runs. The second restarts
+`setup` changes the database while the version you have goes on collecting. It is all or nothing:
+when it can't, it says why, nothing has changed, and what you have still runs. `up` restarts
 everything on the new version, and collecting pauses for a few seconds. The site's tag and the server library send
 again what they couldn't. If you call the API yourself, retry too.
 
@@ -35,7 +36,7 @@ docker compose down
 docker volume rm olanva_postgres
 docker compose up -d --wait postgres rustfs
 docker compose run --rm setup
-docker compose exec -T postgres pg_restore -U olanva -d olanva --clean --if-exists < olanva.dump
+docker compose exec -T postgres pg_restore -U olanva -d olanva --clean --if-exists < backups/2026-12-24_03-00-00/olanva.dump
 docker compose up -d
 ```
 
@@ -71,41 +72,44 @@ couldn't be sent is tried again for a day, so nothing is lost if you allow it by
 
 ## Back up
 
-Three things matter:
-
-1. **Its keys, and `.env`.** Without `OLANVA_SECRET_KEY`, the keys you saved for your tools can't be read.
-2. **Postgres**, which holds everything the console shows.
-3. **The raw log**, which holds every event for as long as you keep it.
-
 ```sh
-docker compose run --rm -T keys show > olanva.keys
-
-docker compose exec -T postgres pg_dump -U olanva -Fc olanva > olanva.dump
-
-docker compose stop rustfs
-docker run --rm -v olanva_rustfs:/data -v "$PWD":/backup alpine \
-  tar czf /backup/rawlog.tar.gz -C /data .
-docker compose start rustfs
+mkdir -p backups
+docker compose run --rm backup
 ```
 
-Events are still collected while storage is stopped. They wait in Postgres and
-are written to the raw log after. Keep the files somewhere other than this
-server. They hold personal data.
+That puts a folder in `backups`, named by the time in UTC, with everything in it:
+
+| In it         | What it is                                                               |
+| ------------- | ------------------------------------------------------------------------ |
+| `olanva.dump` | Postgres, which holds everything the console shows.                      |
+| `rawlog`      | The raw log, which holds every event for as long as you keep it.         |
+| `olanva.keys` | Its keys. Without them, the keys you saved for your tools can't be read. |
+
+Nothing stops meanwhile. A file of the raw log that hasn't changed is shared with the backup before, so each takes room
+only for what is new. The newest 7 are kept, or as many as `OLANVA_BACKUP_KEEP` says.
+
+For one every night, add this to the server's `crontab -e`, with the folder your `compose.yaml` is in:
+
+```sh
+0 3 * * * cd /srv/olanva && docker compose run --rm -T backup >> backup.log 2>&1
+```
+
+**Copy them, and your `.env`, somewhere other than this server.** They hold personal data and the keys to it, so keep
+them as safe as the server. If you use your own Postgres or S3, use its own backups.
 
 ## Restore
 
-Onto a new install. Put your old `.env` beside `compose.yaml` and add the lines of `olanva.keys` to it
-before you start. **This replaces everything in it.**
+Onto a new install. Put your old `.env` and `backups` beside `compose.yaml`. **This replaces everything in its
+database.**
 
 ```sh
+which=2026-12-24_03-00-00
+cat backups/$which/olanva.keys >> .env
+
 docker compose up -d --wait postgres rustfs
 docker compose run --rm setup
-
-docker compose stop rustfs
-docker run --rm -v olanva_rustfs:/data -v "$PWD":/backup alpine \
-  sh -c 'find /data -mindepth 1 -delete && tar xzf /backup/rawlog.tar.gz -C /data'
-
-docker compose exec -T postgres pg_restore -U olanva -d olanva --clean --if-exists < olanva.dump
+docker compose exec -T postgres pg_restore -U olanva -d olanva --clean --if-exists < backups/$which/olanva.dump
+docker compose run --rm --no-deps backup restore $which
 docker compose up -d
 ```
 
@@ -114,6 +118,8 @@ expects. Installed plugins come back on their own.
 
 A restore also brings back anyone erased since the backup was taken. Run those
 erasures again.
+
+A `rawlog.tar.gz` from 0.2.1 or before goes back as [its own guide](https://github.com/y3owk1n/olanva/blob/v0.2.1/docs/operations.md#restore) says.
 
 ## Watch it
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# B352, B384 to B388: puts the last release on this machine as anyone would, upgrades it to the code here, and
+# B352, B384 to B388, B391: puts the last release on this machine as anyone would, upgrades it to the code here, and
 # then installs that from nothing. Beside any Olanva that is here already.
 #   scripts/try-install.sh [image]     (an image that is already built, instead of building this code)
 set -eu
@@ -9,7 +9,7 @@ api=http://localhost:8181 collector=http://localhost:8180
 export OLANVA_PUBLIC_URL=$api OLANVA_COLLECTOR_URL=$collector
 code=$PWD box=$(mktemp -d)
 clean() {
-  [ ! -f "$box/compose.yaml" ] || (cd "$box" && docker compose --profile https down -v >/dev/null 2>&1) || true
+  [ ! -f "$box/compose.yaml" ] || (cd "$box" && docker compose --profile https --profile backup down -v >/dev/null 2>&1) || true
   rm -rf "$box"
 }
 trap clean EXIT
@@ -61,6 +61,12 @@ upgrade() {
   { docker compose run --rm -T setup </dev/null && docker compose up -d; } >"$box/said" 2>&1 || { cat "$box/said"; return 1; }
   ready
 }
+# As docs/operations.md says. Sets which it is.
+backup() {
+  docker compose run --rm -T backup >"$box/said" 2>&1 </dev/null || { cat "$box/said"; wrong "the backup didn't work"; }
+  which=$(sed -n 's/^Backed up as \([^:]*\):.*/\1/p' "$box/said")
+  [ -s "backups/$which/olanva.dump" ] && [ -s "backups/$which/olanva.keys" ] || wrong "the backup isn't there"
+}
 link() { docker compose logs --no-log-prefix setup | sed -n 's/.*start#\([0-9A-Z-]*\).*/\1/p' | tail -1; }
 
 if [ $# -gt 0 ]; then new=$1; else
@@ -101,7 +107,9 @@ right "$last runs, with an order in it"
 export OLANVA_IMAGE=$new
 cp "$code/deploy/compose.yaml" .
 database=$(docker compose ps -q postgres)
+mkdir backups
 orders_start
+backup
 upgrade || wrong "the upgrade didn't work"
 orders_stop
 [ "$(docker compose ps -q postgres)" = "$database" ] || right "NOTE: this upgrade restarts the database, so say so in its notes"
@@ -125,7 +133,14 @@ docker compose run --rm -T keys show </dev/null 2>/dev/null | grep -q '^OLANVA_S
 right "it keeps its own keys, and misses no order until it restarts ($missed then, of $((sent + missed)))"
 
 # 4. An upgrade that fails leaves what ran before running.
-docker compose exec -T postgres pg_dump -U olanva -Fc olanva >olanva.dump </dev/null
+# Events are written to the raw log every 10 seconds. Until then they are in the database.
+for _ in $(seq 20); do
+  [ "$(docker compose exec -T postgres psql -U olanva -qtAc 'select count(*) from raw_outbox' </dev/null)" != 0 ] || break
+  sleep 1
+done
+first=$which
+backup
+[ "$which" != "$first" ] || wrong "the second backup is the first one"
 before=$(docker compose ps -q ingest api worker)
 docker compose exec -T postgres psql -U olanva -qtA </dev/null \
   -c "insert into drizzle.__drizzle_migrations (hash, created_at) values ('later', 9999999999999)"
@@ -139,21 +154,24 @@ grep -q "A newer Olanva has used this database" "$box/said" || wrong "it didn't 
 [ "$sent" -gt 0 ] && [ "$missed" = 0 ] || wrong "it took $sent orders meanwhile, and missed $missed"
 right "one that can't go on leaves what ran before running ($sent orders taken meanwhile, none missed)"
 
-# 5. Going back, as docs/operations.md says.
-docker compose down >/dev/null 2>&1
-docker volume rm "${COMPOSE_PROJECT_NAME}_postgres" >/dev/null
+# 5. The backup on a server that has nothing, as docs/operations.md says.
+docker compose --profile backup down -v >/dev/null 2>&1
+cat "backups/$which/olanva.keys" >>.env
 docker compose up -d --wait postgres rustfs >"$box/said" 2>&1 || { cat "$box/said"; wrong "the database didn't start"; }
 docker compose run --rm -T setup >"$box/said" 2>&1 </dev/null || { cat "$box/said"; wrong "setup didn't run"; }
-docker compose exec -T postgres pg_restore -U olanva -d olanva --clean --if-exists <olanva.dump || wrong "the backup didn't go in"
+docker compose exec -T postgres pg_restore -U olanva -d olanva --clean --if-exists <"backups/$which/olanva.dump" || wrong "the backup didn't go in"
+docker compose run --rm -T --no-deps backup restore "$which" >"$box/said" 2>&1 </dev/null || { cat "$box/said"; wrong "the raw log didn't go back"; }
+grep -q '^[1-9][0-9]* files of the raw log are back' "$box/said" || { cat "$box/said"; wrong "no event came back to the raw log"; }
 docker compose up -d >"$box/said" 2>&1 || { cat "$box/said"; wrong "it didn't start on the backup"; }
 ready
 sign_in "$password"
 shows "$ws" 22222222-2222-4222-8222-222222222222
-right "it goes back to a backup"
+docker compose run --rm -T setup >"$box/said" 2>&1 </dev/null || { cat "$box/said"; wrong "the tools' keys don't open"; }
+right "a backup goes on a server that has nothing, with every event and the tools' keys"
 
 # 6. From nothing, with the one file.
 docker compose down -v >/dev/null 2>&1
-rm -f jar
+rm -f jar .env
 docker compose up -d --quiet-pull 2>"$box/said" || { cat "$box/said"; wrong "it didn't start"; }
 ready
 first=$(link)

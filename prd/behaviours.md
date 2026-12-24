@@ -791,6 +791,9 @@ payload a destination module produces. The tag is the build order step in
 - B390 [12] An address typed in the console, such as a webhook's, a warehouse's or a site's, is never reached inside the
   server's own network, by a name that leads there or a redirect either. It says so, and is tried again as any
   other is. The server's settings can allow names, addresses and ranges.
+- B391 [12] One command backs up all of an install while it runs: the database, every event and its keys. Each backup is
+  whole and can be put on a new server, takes room only for what is new, and the oldest go. One that can't be finished is
+  never taken for a backup.
 - B306 [12] An admin puts workspaces in a group, such as a brand, a region or a client. A
   role on the group is that role in each of its workspaces, and in one added later. A role
   given in a workspace itself wins there, save that a group's owner is an owner in all of it

@@ -1505,3 +1505,12 @@ or an admin typed.
 It is blocked until allowed, as most who install it won't read of it. Allowing is a setting on the server and not in the
 console, as whoever runs the server knows what is beside it. What the server's own settings name, such as its storage, isn't
 held to it.
+
+## D81. A backup copies files through the storage, and the database with its own tool
+
+Copying the storage's volume needs it stopped, which a container can't do. Read as Olanva reads it, nothing stops, and it
+works whatever the storage keeps inside. The files never change once written, so a backup shares them with the one before and
+keeping seven costs little more than one.
+
+`pg_dump` has to be as new as the database, so it runs from the database's own image and ours stays small. That makes two
+steps, which Compose runs in order from one command.

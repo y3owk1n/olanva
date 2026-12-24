@@ -40,6 +40,7 @@ case "$1" in
   ingest) exec node /app/ingest/dist/main.js ;;
   api) exec node /app/api/dist/main.js ;;
   worker) exec node /app/worker/dist/main.js ;;
+  backup | restore) exec node /app/worker/dist/backup-run.js "$@" ;;
   cli) shift; exec node /app/cli/dist/main.js "$@" ;;
-  *) echo "usage: run.sh keys|setup|ingest|api|worker|cli <args>" >&2; exit 2 ;;
+  *) echo "usage: run.sh keys|setup|ingest|api|worker|backup|restore|cli <args>" >&2; exit 2 ;;
 esac

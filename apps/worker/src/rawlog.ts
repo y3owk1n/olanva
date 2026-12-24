@@ -5,6 +5,8 @@ import { asSystem, keysById, rawOutbox, unseal, type Db, type Tx } from "@olanva
 import { fromRawLogLine, lineAad, type RawLogLine } from "@olanva/spec";
 
 const BATCH = 5000;
+// How each file of it is kept.
+export const RAW_FILE = { ContentType: "application/x-ndjson", ContentEncoding: "gzip" };
 
 export type RawLogWriterOptions = {
   db: Db;
@@ -45,8 +47,7 @@ export async function flushRawLog({ db, s3, bucket, instance }: RawLogWriterOpti
           Bucket: bucket,
           Key: `${prefix}/${instance}-${lines[0]!.id}.ndjson.gz`,
           Body: body,
-          ContentType: "application/x-ndjson",
-          ContentEncoding: "gzip",
+          ...RAW_FILE,
         }),
       );
     }

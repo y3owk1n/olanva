@@ -30,7 +30,7 @@ x-app: &app
   image: ${OLANVA_IMAGE:-ghcr.io/y3owk1n/olanva:0.2.1} # x-release-please-version
   restart: unless-stopped
   logging: *logging
-  environment:
+  environment: &settings
     DATABASE_URL: postgres://olanva@postgres:5432/olanva
     S3_ENDPOINT: http://rustfs:9000
     S3_BUCKET: olanva
@@ -148,6 +148,34 @@ services:
     stop_grace_period: 30s
     depends_on:
       setup: { condition: service_completed_successfully }
+
+  # docker compose run --rm backup, by hand or on a schedule. It puts a folder in ./backups each time. Neither of
+  # these two runs otherwise. The first copies the database, and the second adds the rest.
+  dump:
+    image: postgres:18
+    profiles: [backup]
+    logging: *logging
+    entrypoint:
+      - sh
+      - -c
+      - umask 077 && PGPASSWORD=$$(cat /keys/db_password) exec pg_dump -h postgres -U olanva -Fc -f /backups/.olanva.dump olanva
+    volumes: ["keys:/keys:ro", &backups "${OLANVA_BACKUP_DIR:-./backups}:/backups"]
+    depends_on:
+      postgres: { condition: service_healthy }
+  backup:
+    <<: *app
+    profiles: [backup]
+    restart: "no"
+    command: ["backup"]
+    # To write in a folder of yours, whoever owns it.
+    user: root
+    environment:
+      <<: *settings
+      OLANVA_BACKUP_KEEP: ${OLANVA_BACKUP_KEEP:-7}
+    volumes: ["keys:/app/keys:ro", *backups]
+    depends_on:
+      dump: { condition: service_completed_successfully }
+      rustfs: { condition: service_healthy }
 
   # Only with COMPOSE_PROFILES=https, for a server with no proxy of its own.
   https:
