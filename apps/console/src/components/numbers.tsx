@@ -218,6 +218,7 @@ export function Numbers({
               axisLine={false}
               tickMargin={10}
               minTickGap={36}
+              interval="equidistantPreserveEnd"
               tickFormatter={(d: string) => dayName(d)}
             />
             <YAxis
