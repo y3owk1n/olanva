@@ -218,6 +218,13 @@ const PAGES = {
   Audiences: [`${w}/audiences`],
   Money: [`${w}/money`],
   Preview: [`${w}/preview`],
+  Leads: [`${w}/leads?days=30`, `${w}/leads?days=90`],
+  "Ad costs": [`${w}/spend`],
+  "A campaign": [`${w}/campaign?platform=meta&of=c1&days=30`],
+  Sources: [`${w}/sources`, `${w}/sources/${src}/health`, `${w}/setup`],
+  "Campaign links": [`${w}/short-links`, `${w}/filters`],
+  History: [`${w}/versions`, `${w}/audit`, `${w}/replays`],
+  Privacy: [`${w}/privacy/requests`],
 };
 await db.query("update sources set origins = '{https://shop.example,https://lp.example}' where id = $1", [src]);
 await db.query(
@@ -227,6 +234,15 @@ await db.query(
 await db.query(
   "insert into goals (workspace_id, measure, amount, currency, tz, set_by, set_at) values ($1, 'sales', 1e6, 'USD', 'UTC', 'bench', now()), ($1, 'orders', 1e5, null, 'UTC', 'bench', now()), ($1, 'leads', 1e5, null, 'UTC', 'bench', now()) on conflict do nothing",
   [ws],
+);
+const ads = "00000000-0000-4000-8000-000000000003";
+await db.query(
+  "insert into sources (id, workspace_id, name, type, module, write_key, origins) values ($1, $2, 'meta-ads', 'connector', 'meta-ads-spend', 'wk_ads', '{}') on conflict do nothing",
+  [ads, ws],
+);
+await db.query(
+  "insert into ad_costs (workspace_id, source_id, platform, channel, day, campaign_id, campaign, spend, currency, clicks, impressions) select $1, $2, 'meta', 'Paid social', current_date - d, 'c' || c, 'c' || c, 10 + c, 'USD', 5, 100 from generate_series(0, 89) d, generate_series(0, 39) c on conflict do nothing",
+  [ws, ads],
 );
 const person = (await db.query("select md5('p5')::uuid id")).rows[0].id;
 for (const [page, paths] of Object.entries(PAGES)) {
