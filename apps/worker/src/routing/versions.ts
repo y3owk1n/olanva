@@ -1,4 +1,4 @@
-import { asc } from "drizzle-orm";
+import { asc, sql } from "drizzle-orm";
 import { configSchema, type Config } from "@olanva/config";
 import { asSystem, configVersions, type Db } from "@olanva/db";
 
@@ -11,13 +11,34 @@ export class VersionCache {
 
   constructor(private db: Db) {}
 
+  // One that is published never changes, so each is read and parsed once, however many there come to be.
   async refresh(): Promise<void> {
-    const rows = await asSystem(this.db, (tx) => tx.select().from(configVersions).orderBy(asc(configVersions.version)));
+    const all = await asSystem(this.db, (tx) =>
+      tx
+        .select({ ws: configVersions.workspaceId, version: configVersions.version })
+        .from(configVersions)
+        .orderBy(asc(configVersions.version)),
+    );
+    const known = new Map(all.map((r) => [`${r.ws} ${r.version}`, this.get(r.ws, r.version)]));
+    const fresh = all.filter((r) => !known.get(`${r.ws} ${r.version}`));
+    if (fresh.length)
+      for (const r of await asSystem(this.db, (tx) =>
+        tx
+          .select()
+          .from(configVersions)
+          .where(
+            sql`(${configVersions.workspaceId}, ${configVersions.version}) in (select * from unnest(${sql.param(fresh.map((f) => f.ws))}::uuid[], ${sql.param(fresh.map((f) => f.version))}::int[]))`,
+          ),
+      ))
+        known.set(`${r.workspaceId} ${r.version}`, {
+          version: r.version,
+          publishedAt: r.publishedAt,
+          config: configSchema.parse(r.body),
+        });
     const next = new Map<string, Version[]>();
-    for (const r of rows) {
-      const list = next.get(r.workspaceId) ?? [];
-      list.push({ version: r.version, publishedAt: r.publishedAt, config: configSchema.parse(r.body) });
-      next.set(r.workspaceId, list);
+    for (const r of all) {
+      const v = known.get(`${r.ws} ${r.version}`);
+      if (v) (next.get(r.ws) ?? next.set(r.ws, []).get(r.ws)!).push(v);
     }
     this.byWs = next;
   }
