@@ -1,7 +1,7 @@
 import { clientIp, decodeOlConsent, decodeOlId, parseCookies, vendorCookies, type IpOptions } from "@olanva/cookies";
 import { deriveEventId, uuidv7 } from "@olanva/ids";
 
-export const VERSION = "0.0.0";
+export const VERSION = "0.2.1"; // x-release-please-version
 
 export type OlanvaOptions = {
   // The collector's base URL.

@@ -687,6 +687,7 @@ payload a destination module produces. The tag is the build order step in
   keeps its keys, its settings and what it was allowed.
 - B291 [5] Each Olanva gives out the plugin kit it runs, at `/plugin-kit.tgz`.
 - B388 [2] Each Olanva gives out its server library at `/server.tgz`, with its types, to install as a package.
+  It has the version of the Olanva it came from, and says so on what it sends.
 - B235 [12] Installing, upgrading, turning off or removing a plugin, or
   changing what it is allowed, takes effect in the api, ingest and worker within a minute,
   with no restart. Until a process has it, the tools page says it is

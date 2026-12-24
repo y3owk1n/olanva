@@ -549,11 +549,13 @@ test("B388 a shop's server installs the library from an Olanva's own address, an
   const at = await mkdtemp(join(dir, "server-"));
   await writeFile(join(at, "server.tgz"), Buffer.from(await res.arrayBuffer()));
   execFileSync("tar", ["-xzf", "server.tgz"], { cwd: at });
-  const { exports } = JSON.parse(await readFile(join(at, "package/package.json"), "utf8"));
+  const { exports, version } = JSON.parse(await readFile(join(at, "package/package.json"), "utf8"));
   expect(existsSync(join(at, "package", exports["."].types))).toBe(true);
-  const { createOlanva } = await import(join(at, "package", exports["."].default));
+  const { createOlanva, VERSION } = await import(join(at, "package", exports["."].default));
   const olanva = createOlanva({ endpoint: "http://127.0.0.1:1", writeKey: "k", maxRetries: 0, onError: () => {} });
   expect(olanva.track("Order Completed", {}, { userId: "u1" })).toMatch(/^[0-9a-f-]{36}$/);
+  const ours = JSON.parse(await readFile(new URL("../../../package.json", import.meta.url), "utf8")).version;
+  expect([version, VERSION]).toEqual([ours, ours]);
 });
 
 test("B291 a plugin's author installs the kit from an Olanva's own address, and builds on it", async () => {

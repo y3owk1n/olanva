@@ -10,7 +10,12 @@
       "initial-version": "0.1.0",
       "draft": true,
       "force-tag-creation": true,
-      "extra-files": [{ "type": "generic", "path": "deploy/compose.yaml" }]
+      "extra-files": [
+        { "type": "generic", "path": "deploy/compose.yaml" },
+        { "type": "generic", "path": "packages/browser/src/client.ts" },
+        { "type": "generic", "path": "packages/server/src/client.ts" },
+        { "type": "json", "path": "packages/server/package.json", "jsonpath": "$.version" }
+      ]
     }
   }
 }
