@@ -11,6 +11,11 @@ allowBuilds:
 overrides:
   # drizzle-kit loads TS through @esbuild-kit, which pins an esbuild with a dev server advisory (GHSA-67mh-4wv8-2f99).
   "@esbuild-kit/core-utils>esbuild": ^0.25.0
+  # better-auth can work with these, and pnpm would put them in the image with it. Here it needs none of them.
+  "better-auth>drizzle-kit": "-"
+  "better-auth>react": "-"
+  "better-auth>react-dom": "-"
+  "better-auth>vitest": "-"
 permissions:
   tsdown:
     skills: false
