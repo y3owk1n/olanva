@@ -19,7 +19,7 @@ import { ago, count, plural, when } from "@/lib/format";
 import { channelOf } from "@olanva/insights/channels";
 import { did, money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
-import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
+import { can, Failed, FailedPart, showError, useWorkspace } from "@/lib/workspace";
 import { useMatchingPage } from "@/lib/matching";
 
 const ID_ORDER = ["email", "phone", "user_id"];
@@ -434,7 +434,15 @@ export function ProfileView() {
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">{a.data ? "In no audience right now" : "Loading"}</p>
+              <p className="text-sm text-muted-foreground">
+                {a.data ? (
+                  "In no audience right now"
+                ) : a.error ? (
+                  <FailedPart error={a.error}>Couldn&apos;t be read just now</FailedPart>
+                ) : (
+                  "Loading"
+                )}
+              </p>
             )}
           </Side>
           {(clicks.length > 0 || first) && (

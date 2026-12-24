@@ -28,8 +28,9 @@ import { useAsked } from "@/lib/asked";
 import { ago, count } from "@/lib/format";
 import { useMoney } from "@/lib/money";
 import { ruleInWords } from "@/lib/rule-words";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useCatalogue } from "@/lib/tools";
-import { Failed, can, useDraft, useWorkspace } from "@/lib/workspace";
+import { Failed, FailedPart, can, useDraft, useWorkspace } from "@/lib/workspace";
 import { Builder } from "@/pages/audiences/builder";
 import { Ideas, type Seed, rule } from "@/pages/audiences/ideas";
 import { toLines } from "@/pages/audiences/lines";
@@ -176,6 +177,10 @@ export function AudiencesPage() {
                                   </p>
                                 </button>
                               </Members>
+                            ) : status.isPending ? (
+                              <Skeleton className="h-8 w-20" />
+                            ) : !status.data ? (
+                              <FailedPart error={status.error}>Couldn&apos;t be counted just now</FailedPart>
                             ) : (
                               <p className={`text-sm ${live?.lastError ? "text-fault" : "text-muted-foreground"}`}>
                                 {!live

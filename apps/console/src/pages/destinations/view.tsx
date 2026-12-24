@@ -17,7 +17,8 @@ import { type Destination } from "@/lib/api";
 import { ago, purposeLabel, sourceName } from "@/lib/format";
 import { useSources } from "@/lib/sources";
 import { useCatalogue, useConnections, useStopped } from "@/lib/tools";
-import { Failed, can, useDraft, useMe, useWorkspace } from "@/lib/workspace";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Failed, FailedPart, can, useDraft, useMe, useWorkspace } from "@/lib/workspace";
 import { ChosenEvents, Rules } from "@/pages/destinations/events";
 import { DestinationForm, checkConnection } from "@/pages/destinations/form";
 import { SyncedAudiences, WarehouseLoads } from "@/pages/destinations/syncs";
@@ -35,7 +36,8 @@ export function DestinationView() {
   const module = catalogue.data?.find((m) => m.name === d?.module);
   const stopped = useStopped().data?.find((m) => m.kind === "destination" && m.name === d?.module);
   const admin = useMe().data?.instanceAdmin ?? false;
-  if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
+  const failed = draft.error ?? catalogue.error;
+  if (failed) return <Failed error={failed} retry={() => void Promise.all([draft.refetch(), catalogue.refetch()])} />;
   if (!draft.data || !catalogue.data) return null;
   const edit = can(ws, "edit");
   const remove = (title: string) => (
@@ -233,8 +235,12 @@ export function DestinationView() {
                       <>
                         Ends in <span className="font-mono">{conn.hints[k]}</span>, changed {ago(conn.updatedAt)}
                       </>
-                    ) : (
+                    ) : connections.data ? (
                       "Not set"
+                    ) : connections.error ? (
+                      <FailedPart error={connections.error}>Couldn&apos;t be read just now</FailedPart>
+                    ) : (
+                      <Skeleton className="h-5 w-32" />
                     )}
                   </dd>
                 </div>

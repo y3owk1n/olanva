@@ -1196,6 +1196,8 @@ payload a destination module produces. The tag is the build order step in
 - B253 [12] Audiences offers ready-made ones for how the workspace sells, such
   as people who left a cart, whose events arrive and that nobody made yet.
   Each opens filled in and counted.
+- B402 [12] A page says a number or a state only once it has been read. While it waits it shows that it waits, and a
+  part that couldn't load is said, with a way to try again, and never shown as nothing there.
 - B250 [12] A workspace whose events have started leads its home page with its
   numbers, with the setup steps still left beside them.
 

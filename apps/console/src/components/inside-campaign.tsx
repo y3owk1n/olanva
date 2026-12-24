@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { plural } from "@/lib/format";
 import { money, useEachAd, type Model, type Performance, type Spend } from "@/lib/insights";
+import { FailedPart } from "@/lib/workspace";
 
 // The days and the credit the page is showing.
 export type Asked = { days: string; model: Model };
@@ -37,7 +38,12 @@ function Ads({ r, p, asked }: { r: Campaign; p: Performance; asked: Asked }) {
   const q = useEachAd(r, asked.days, asked.model, p.kind);
   const [by, setBy] = useState<"ad" | "group">("ad");
   const [all, setAll] = useState(false);
-  if (q.error) return <p className="mt-3 text-sm text-fault">Its ads couldn&apos;t be counted just now.</p>;
+  if (q.error)
+    return (
+      <p className="mt-3">
+        <FailedPart error={q.error}>Its ads couldn&apos;t be counted just now.</FailedPart>
+      </p>
+    );
   if (!q.data) return <Skeleton className="mt-3 h-32 rounded-lg" />;
   const { ads, rest, untold } = q.data;
   const group = adPlatform(r.platform)?.each?.group ?? "group";

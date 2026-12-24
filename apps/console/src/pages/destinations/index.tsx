@@ -14,11 +14,12 @@ import {
   ItemSeparator,
   ItemTitle,
 } from "@/components/ui/item";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Week } from "@/components/week";
 import { type Health, get } from "@/lib/api";
 import { count, deliveries } from "@/lib/format";
 import { useCatalogue, useStopped } from "@/lib/tools";
-import { Failed, can, useDraft, useWorkspace } from "@/lib/workspace";
+import { Failed, FailedPart, can, useDraft, useWorkspace } from "@/lib/workspace";
 import { AddDestination } from "@/pages/destinations/add";
 
 export function Destinations() {
@@ -42,14 +43,17 @@ export function Destinations() {
     .map(([i]) => i.slice("destinations.".length));
   // The key only helps when two destinations share a tool.
   const shared = new Set(entries.map(([, d]) => d.module).filter((m, i, all) => all.indexOf(m) !== i));
-  if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
+  const error = draft.error ?? catalogue.error;
+  if (error) return <Failed error={error} retry={() => void Promise.all([draft.refetch(), catalogue.refetch()])} />;
 
   return (
     <>
       <PageHeader title="Destinations" lede="The tools your events go to.">
         {can(ws, "edit") && entries.length > 0 && <AddDestination />}
       </PageHeader>
-      {draft.data && entries.length === 0 && removed.length === 0 ? (
+      {!draft.data || !catalogue.data ? (
+        <Skeleton className="h-64 rounded-xl" />
+      ) : entries.length === 0 && removed.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -103,7 +107,11 @@ export function Destinations() {
                         <span className="text-muted-foreground">Off</span>
                       ) : stopped.has(d.module) ? (
                         <Badge variant="destructive">Stopped</Badge>
-                      ) : change === "added" || quiet ? null : sent + failed === 0 ? (
+                      ) : change === "added" || quiet ? null : health.error && !health.data ? (
+                        <FailedPart error={health.error}>Couldn&apos;t be counted just now</FailedPart>
+                      ) : !health.data ? (
+                        <Skeleton className="h-5 w-40" />
+                      ) : sent + failed === 0 ? (
                         <span className="text-muted-foreground">None sent in the last day</span>
                       ) : (
                         <span className="flex items-center gap-1.5">

@@ -672,3 +672,35 @@ test("B106 an owner adds a warehouse, sees what it loaded, and loads the hours a
     await pg.drop();
   }
 });
+
+test("B402 a page claims nothing before it is read, and says when a part of it couldn't load", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Slow shop", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await addWebhook(page, ws, "orders", vendor.url);
+  await publish(page);
+
+  // Slow, then broken, then well again.
+  let answer: () => void = () => {};
+  let broken = true;
+  const waited = new Promise<void>((r) => (answer = r));
+  await page.route(/\/(health|attention)(\?|$)/, async (route) => {
+    await waited;
+    await (broken ? route.fulfill({ status: 500, json: { error: { message: "no" } } }) : route.continue());
+  });
+  await page.goto(`${app.url}/w/${ws}/destinations`);
+  const row = page.getByRole("list", { name: "Destinations" }).getByRole("listitem");
+  await expect(row).toContainText("Webhook");
+  await expect(row).not.toContainText("None sent");
+  answer();
+  await expect(row).toContainText("Couldn't be counted just now", { timeout: 15_000 });
+  await expect(page.getByText("Part of this page couldn't load")).toBeHidden();
+
+  // A part that has no words of its own for it is said once for the page.
+  await page.goto(`${app.url}/w/${ws}`);
+  const said = page.getByText("Part of this page couldn't load");
+  await expect(said).toBeVisible({ timeout: 15_000 });
+  broken = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(said).toBeHidden();
+});

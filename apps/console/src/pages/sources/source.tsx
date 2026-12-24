@@ -32,8 +32,10 @@ export function SourcePage() {
   const connectors = useConnectors();
   const source = sources.data?.find((s) => s.id === id);
   const module = connectors.data?.find((c) => c.name === source?.module);
-  if (sources.error) return <Failed error={sources.error} retry={() => sources.refetch()} />;
-  if (!sources.data) return null;
+  const failed = sources.error ?? connectors.error;
+  if (failed)
+    return <Failed error={failed} retry={() => void Promise.all([sources.refetch(), connectors.refetch()])} />;
+  if (!sources.data || !connectors.data) return null;
   if (!source) return <p className="text-muted-foreground">No such source.</p>;
   const lede =
     source.type === "browser"

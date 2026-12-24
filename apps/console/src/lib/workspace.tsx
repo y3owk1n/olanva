@@ -1,10 +1,11 @@
-import { createContext, use, type ReactNode } from "react";
+import { createContext, use, useEffect, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { sentence } from "./format";
+import { saysIt } from "./missing";
 import { ApiFailure, call, get, type Config, type Draft, type Me, type Workspace } from "./api";
 
 type Ctx = { me: Me; ws: Workspace; path: string };
@@ -68,6 +69,7 @@ export function useDraft() {
 
 // What a screen shows when its data could not be loaded.
 export function Failed({ error, retry }: { error: unknown; retry: () => void }) {
+  useEffect(() => saysIt(error), [error]);
   return (
     <Empty role="alert" className="border border-fault/30">
       <EmptyHeader>
@@ -86,6 +88,12 @@ export function Failed({ error, retry }: { error: unknown; retry: () => void }) 
       </EmptyContent>
     </Empty>
   );
+}
+
+// The same for a part of one, in a line.
+export function FailedPart({ error, children }: { error: unknown; children: ReactNode }) {
+  useEffect(() => saysIt(error), [error]);
+  return <span className="text-sm text-fault">{children}</span>;
 }
 
 export function showError(err: unknown) {

@@ -18,6 +18,7 @@ import {
 } from "@/lib/insights";
 import { Times } from "@/components/times";
 import { cn } from "@/lib/utils";
+import { FailedPart } from "@/lib/workspace";
 
 const TABS: Record<By, { label: string; column: string; says: string }> = {
   site: {
@@ -98,7 +99,7 @@ export function Closer({
       ) : !q.data ? (
         <div className="p-5 md:p-6">
           {q.error ? (
-            <p className="text-sm text-fault">This couldn&apos;t be counted just now.</p>
+            <FailedPart error={q.error}>This couldn&apos;t be counted just now.</FailedPart>
           ) : (
             <Skeleton className="h-48 rounded-lg" />
           )}
