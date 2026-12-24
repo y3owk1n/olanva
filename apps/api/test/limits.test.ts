@@ -41,7 +41,13 @@ test("B394 a request that brings too much is refused, before it is read when nob
   expect(stranger.status).toBe(401);
   expect(stranger.taken).toBeLessThan(3);
   const owner = { cookie: users["owner"]!.headers["cookie"]!, origin: ORIGIN };
-  expect((await send(`${path}/imports/preview`, 10, owner)).status).toBe(400);
+  // Let through, and refused for what is in it.
+  for (const file of [
+    ...["imports", "imports/preview", "spend", "spend/preview"].map((p) => `${path}/${p}`),
+    "/api/v1/plugins/file?allow=",
+    "/api/v1/plugins/file/inspect",
+  ])
+    expect([file, (await send(file, 4, owner)).status]).toEqual([file, 400]);
   expect((await send(`${path}/imports/preview`, 100, owner)).status).toBe(413);
   expect((await send(`${path}/notes`, 10, owner)).status).toBe(413);
 });
