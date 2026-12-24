@@ -120,11 +120,14 @@ test("B294 events routed many at a time leave everyone as one at a time would", 
   );
   for (const seed of process.env["SEEDS"]?.split(",").map(Number) ?? [1, 2]) {
     const events = stream(seed, 700);
-    const one = await outcome(events, alone, 100);
+    // Each has a database of its own.
+    const [one, ...many] = await Promise.all([
+      outcome(events, alone, 100),
+      ...[1000, 37].map(async (limit) => ({ limit, left: await outcome(events, {}, limit) })),
+    ]);
     expect(one.queue).toBe(0);
     expect(one.merges).toBeGreaterThan(3);
     expect(one.refused.length).toBeGreaterThan(3);
-    for (const limit of [1000, 37])
-      expect(await outcome(events, {}, limit), `seed ${seed}, ${limit} at a time`).toEqual(one);
+    for (const { limit, left } of many) expect(left, `seed ${seed}, ${limit} at a time`).toEqual(one);
   }
 }, 120_000);

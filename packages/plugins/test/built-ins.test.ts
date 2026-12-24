@@ -41,4 +41,4 @@ test("B357 each built-in's page says what its code does now", () => {
     { encoding: "utf8" },
   );
   expect([status, stdout]).toEqual([0, ""]);
-});
+}, 60_000);

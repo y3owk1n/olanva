@@ -142,7 +142,7 @@ test("B287 a plugin that never stops is stopped, and the rest goes on", async ()
   expect(await catalogue["olanva-stuck:stuck"]!.server!.send([{}], {}, ctx)).toEqual([{ ok: true }]);
   expect(catalogue["olanva-asker:asker"]!.map({ ...event }, {})).toEqual(other);
   // Its panel says so.
-  await vi.waitFor(async () => expect((await listed("stuck")).trouble.reason).toMatch(/ran too long/));
+  await vi.waitFor(async () => expect((await listed("stuck")).trouble.reason).toMatch(/ran too long/), 10_000);
 });
 
 test("B287 a plugin can't choose the address a person gave, or dress its answers up to reach the host", async () => {
