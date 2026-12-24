@@ -212,7 +212,51 @@ const fixtures = [
     },
   },
   {
-    name: "B380 a page and a view carry no amount, and a name Reddit has none for is a custom event",
+    name: "B380 a page is a visit, with no amount as Reddit refuses one there",
+    settings: s,
+    event: {
+      type: "page",
+      messageId: "m-4",
+      ...at,
+      properties: { url: "https://shop.example/socks", value: 40, currency: "USD" },
+      context: { clickIds: { rdt_cid: "R-1" } },
+    },
+    expected: {
+      event_at: 1796119200000,
+      action_source: "WEBSITE",
+      event_source_url: "https://shop.example/socks",
+      click_id: "R-1",
+      type: { tracking_type: "PAGE_VISIT" },
+      metadata: { conversion_id: "m-4" },
+    },
+  },
+  {
+    name: "B380 a view says what was looked at with no amount, and phone and user id go hashed",
+    settings: s,
+    event: {
+      type: "track",
+      event: "Product Viewed",
+      messageId: "m-5",
+      ...at,
+      userId: "u-1",
+      traits: { phone: "+1 (415) 555-0100" },
+      properties: { product_id: "sku-1", name: "Sock", price: 20, value: 20, currency: "USD" },
+      context: { page: { url: "https://shop.example/socks" } },
+    },
+    expected: {
+      event_at: 1796119200000,
+      action_source: "WEBSITE",
+      event_source_url: "https://shop.example/socks",
+      type: { tracking_type: "VIEW_CONTENT" },
+      metadata: { conversion_id: "m-5", products: [{ id: "sku-1", name: "Sock", item_price: 20 }] },
+      user: {
+        phone_number: "40d3f4e02db27d66cf4cfdda506c2c945f115a7955cc8491dda98ce5beabcda0",
+        external_id: "a24a7f55f278dd49fb1f99c5507800cb198a5bfe10fe2126cd0b25672152b0da",
+      },
+    },
+  },
+  {
+    name: "B380 a name Reddit has none for is a custom event, here from a store and under Global Privacy Control",
     settings: s,
     event: {
       type: "track",
