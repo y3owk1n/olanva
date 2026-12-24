@@ -650,6 +650,74 @@ test("B257 what ads cost is read from Meta and Google, set against the sales the
   });
 });
 
+test("B257 an ad account that wasn't read for weeks has the cost of every day once it is read again", async () => {
+  const s = await setup();
+  await s.mia.put(`${s.path}/connections/meta-ads`, {
+    module: "meta-ads-spend",
+    secrets: { accessToken: "t".repeat(30) },
+  });
+  const made = await s.mia.post(`${s.path}/sources`, {
+    name: "meta-ads",
+    type: "connector",
+    module: "meta-ads-spend",
+    connection: "meta-ads",
+    settings: { accountId: "7654321" },
+  });
+  expect(made.status).toBe(201);
+  // Ten a day, on every day asked for, until it spends no more.
+  let spends = true;
+  const asked: string[] = [];
+  const vendor = (async (input: string | URL) => {
+    const u = new URL(String(input));
+    const { since, until } = JSON.parse(u.searchParams.get("time_range")!);
+    if (u.pathname.includes("7654321") && u.searchParams.get("level") === "campaign") asked.push(since);
+    const data = [];
+    for (let t = Date.parse(since); spends && t <= Date.parse(until); t += DAY) {
+      const on = new Date(t).toISOString().slice(0, 10);
+      data.push({
+        campaign_id: "m1",
+        campaign_name: "Spring",
+        ad_id: "a1",
+        ad_name: "Pots",
+        adset_id: "s1",
+        adset_name: "All",
+        spend: "10.00",
+        account_currency: "USD",
+        clicks: "1",
+        impressions: "9",
+        date_start: on,
+        date_stop: on,
+      });
+    }
+    return Response.json({ data });
+  }) as unknown as typeof fetch;
+  const read = (at: number) =>
+    pullSources({ db: h.t.db, now: () => new Date(at), secretKey: h.secretKey, fetch: vendor });
+  const source = `${s.path}/sources/${made.body.source.id}`;
+  const day = (at: number) => new Date(at).toISOString().slice(0, 10);
+  await read(now);
+  expect((await s.mia.patch(source, { paused: true })).status).toBe(200);
+  await read(now + 20 * DAY);
+  expect((await s.mia.patch(source, { paused: false })).status).toBe(200);
+  await read(now + 50 * DAY);
+  const days = await asSystem(h.t.db, (tx) =>
+    tx
+      .select({ day: adCosts.day })
+      .from(adCosts)
+      .where(sql`${adCosts.workspaceId} = ${s.ws}`)
+      .orderBy(adCosts.day),
+  );
+  expect(days.map((d) => d.day)).toEqual(Array.from({ length: 140 }, (_, i) => day(now + (i - 89) * DAY)));
+  // And back to a month at a time.
+  await read(now + 50 * DAY + 2 * 3_600_000);
+  expect(asked.splice(0)).toEqual([day(now - 89 * DAY), day(now - 29 * DAY), day(now + 21 * DAY)]);
+  // One that spends nothing is read a month at a time too.
+  spends = false;
+  await read(now + 80 * DAY);
+  await read(now + 80 * DAY + 2 * 3_600_000);
+  expect(asked).toEqual([day(now + 21 * DAY), day(now + 51 * DAY)]);
+});
+
 test("B366 what a campaign cost stays after it is archived, and what was archived before is one line", async () => {
   const s = await setup();
   const day = (ago: number) => new Date(now - ago * DAY).toISOString().slice(0, 10);

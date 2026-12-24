@@ -96,7 +96,8 @@ async function pull(deps: PullDeps, { source, module }: Due): Promise<boolean> {
 // The line for what campaigns the platform no longer lists cost.
 const PUT_AWAY = "put-away";
 
-// B257: reads the last 30 days again each time, as platforms correct them, and 90 the first time.
+// B257: reads the last 30 days again each time, as platforms correct them, and 90 the first time. After a while
+// unread it goes back 30 days from then, so no day between is missed.
 async function readCosts(deps: PullDeps, source: Source, module: Costs, lastOk: Date | null): Promise<void> {
   const now = deps.now();
   const state = eq(sourceState.sourceId, source.id);
@@ -104,9 +105,15 @@ async function readCosts(deps: PullDeps, source: Source, module: Costs, lastOk: 
   try {
     const conn = await connectionOf(deps, source);
     const [had] = await asSystem(deps.db, (tx) =>
-      tx.select({ day: adCosts.day }).from(adCosts).where(eq(adCosts.sourceId, source.id)).limit(1),
+      tx
+        .select({ day: max(adCosts.day) })
+        .from(adCosts)
+        .where(eq(adCosts.sourceId, source.id)),
     );
-    const from = day(had ? 29 : 89);
+    // The last day it has, or the last read that went well, as an account that spends nothing has no days.
+    const until = had?.day && Math.max(Date.parse(had.day), lastOk?.getTime() ?? 0);
+    const unread = until ? Math.floor(now.getTime() / DAY) - Math.floor(until / DAY) : 60;
+    const from = day(Math.min(89, 29 + Math.max(0, unread)));
     const input = {
       settings: module.settings.parse(source.settings),
       secrets: decryptSecrets(deps.secretKey, conn.secrets),

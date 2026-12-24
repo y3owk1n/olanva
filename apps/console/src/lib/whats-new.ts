@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "Ad costs catch up after a break",
+    says: "If an ad account was paused or disconnected for more than a month, the days before the last 30 were never read, so campaigns looked cheaper than they were. Every missed day comes in once it is read again, up to 90 days back.",
+    to: "spend",
+  },
+  {
+    on: "2026-12-24",
     title: "Local phone numbers are known when events go again",
     says: "Someone known only by a phone number with no country code, such as from a form, was left out when you sent events again and from your warehouse, even when they had agreed. They are in both from now on.",
     to: "history",

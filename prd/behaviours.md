@@ -1139,7 +1139,8 @@ payload a destination module produces. The tag is the build order step in
 - B266 [12] The European Central Bank's rates are read a few times a day, from a
   mirror, or not at all. A rate once stored never changes.
 - B257 [12] A connected ad account's cost is read hourly, a campaign a day, and
-  the last 30 days again each time. Performance sets it against the sales
+  the last 30 days again each time, and the days missed while it was paused or
+  couldn't be read, up to 90 days back. Performance sets it against the sales
   whose link or click came from that platform's ads: what came back for each
   unit spent, or what an order or a lead cost, in all and for each campaign.
   A campaign no sale names is shown as such, with the tag that links it.
