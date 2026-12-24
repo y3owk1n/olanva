@@ -151,7 +151,8 @@ The notes in `CHANGELOG.md` are the commits as they were written. When an upgrad
 something, say what under that version there and on its release page, once it is merged. Release
 Please only adds above what is there.
 
-While versions start with 0, a new feature or a breaking change raises the middle number, and a fix the last.
+While versions start with 0, the middle number goes up only when someone who runs Olanva has to act, which is a commit
+with an `!`. A new feature or a fix raises the last.
 
 If the image fails to build, run the **Release** workflow by hand with the tag, which shows the release too. With no tag it
 builds `main` as `edge`.
