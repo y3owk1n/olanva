@@ -3,16 +3,31 @@
 ## [0.2.0](https://github.com/y3owk1n/olanva/compare/v0.1.0...v0.2.0) (2026-12-24)
 
 
-### ⚠ BREAKING CHANGES
+Installing and upgrading are simpler and safer. There is no script any more, only one Compose file.
 
-* **deploy:** install from one compose file
+### Upgrade from 0.1.0
 
-### Features
+`install.sh` is gone. [Back up](https://github.com/y3owk1n/olanva/blob/main/docs/operations.md#back-up) `deploy/.env` and Postgres
+first, then in your clone:
 
-* **accounts:** make first account in browser ([98a1d02](https://github.com/y3owk1n/olanva/commit/98a1d02074fb236c80aa516f709859f73ca9cf82))
-* **console:** list what is new ([47521ae](https://github.com/y3owk1n/olanva/commit/47521ae49ad29b3b0c6f6238a2374e89f6af1a88))
-* **deploy:** install from one compose file ([093b905](https://github.com/y3owk1n/olanva/commit/093b905c568e28c5bdc3c708714f9c5692aca85a))
-* **upgrades:** refuse a newer database ([2d43b2b](https://github.com/y3owk1n/olanva/commit/2d43b2badfedd185976fb06c4adf0443133ef4e8))
+```sh
+git fetch --tags && git checkout v0.2.0
+cd deploy
+docker compose run --rm setup && docker compose up -d
+```
+
+Your settings, accounts and saved keys stay. The database restarts this once, so collecting pauses for a little
+longer than usual.
+
+### What changed
+
+* **Install from one Compose file.** Olanva makes its own passwords and keys on the first start, and
+  keeps them. See [Install](https://github.com/y3owk1n/olanva/blob/main/docs/install.md).
+* **Make the first account in the browser**, from a link in the server's logs.
+* **Upgrades keep collecting while the database changes.** When a change can't be made, nothing is changed and the
+  version you have goes on. See [Upgrade](https://github.com/y3owk1n/olanva/blob/main/docs/operations.md#upgrade).
+* **An older version refuses a newer database**, and says so.
+* **What's new** in the account menu tells your marketers what changed for them.
 
 ## 0.1.0 (2026-12-23)
 
