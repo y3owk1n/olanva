@@ -149,7 +149,7 @@ export function offlineRoutes(deps: ApiDeps) {
             where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${off} order by e.event_id, e.id
           )
           select coalesce(crm, place) as place, currency, count(*)::int as n, coalesce(sum(value), 0)::float8 as value, sum(ol_convert(${ws}, value, currency, ${currency}, (at at time zone 'UTC')::date))::float8 as worth,
-            (count(*) filter (where exists (select 1 from events v join sources s on s.id = v.source_id and s.type = 'browser' join profiles vp on vp.id = v.profile_id where v.workspace_id = ${ws} and coalesce(vp.merged_into, vp.id) = sold.profile)))::int as known,
+            (count(*) filter (where exists (select 1 from profiles vp join events v on v.workspace_id = vp.workspace_id and v.profile_id = vp.id join sources s on s.id = v.source_id and s.type = 'browser' where vp.workspace_id = ${ws} and (vp.id = sold.profile or vp.merged_into = sold.profile))))::int as known,
             (count(*) filter (where own or exists (select 1 from profile_click_ids k where k.workspace_id = ${ws} and k.profile_id = sold.profile and k.captured_at <= sold.at and k.captured_at > sold.at - make_interval(days => ${CLICK_DAYS}))))::int as clicked
           from sold group by 1, 2 order by n desc`),
           await tx.execute<{ destination: string; status: string; n: number }>(sql`

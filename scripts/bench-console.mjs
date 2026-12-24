@@ -147,6 +147,10 @@ if (!full) {
     `insert into rollups (workspace_id, profile_id, event, day, dims, currency, count, value_sum) select $1::uuid, profile_id, name, received_at::date, '', coalesce(body->'properties'->>'currency', ''), count(*), sum(coalesce((body->'properties'->>'value')::float8, 0)) from events where type = 'track' group by 2, 3, 4, 6`,
     [ws],
   );
+  await step(
+    "sales in a shop",
+    `update events set body = jsonb_set(body, '{context,offline}', '"store"') where id in (select id from events where name = 'Order Completed' order by id desc limit 5000)`,
+  );
   await step("tidying", "vacuum analyze");
   await db.query(`comment on database ${name} is 'filled'`);
 }
@@ -210,6 +214,7 @@ const PAGES = {
   Health: [`${w}/health?tz=UTC`],
   "Live events": [`${w}/events`, `${w}/events?q=o4999998`],
   "An event": [`${w}/events/e4999998`],
+  "Offline sales": [`${w}/offline`],
   Audiences: [`${w}/audiences`],
   Money: [`${w}/money`],
   Preview: [`${w}/preview`],
