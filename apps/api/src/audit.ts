@@ -1,4 +1,4 @@
-import type { AuditEntry } from "@olanva/api-types";
+import type { Action, AuditEntry } from "@olanva/api-types";
 import { type Tx, auditLog } from "@olanva/db";
 import { and, desc, eq, lt } from "drizzle-orm";
 import { Hono } from "hono";
@@ -11,7 +11,7 @@ export async function audit(
   workspaceId: string,
   actor: Actor,
   at: Date,
-  action: string,
+  action: Action,
   target: string | null,
   detail?: unknown,
 ) {

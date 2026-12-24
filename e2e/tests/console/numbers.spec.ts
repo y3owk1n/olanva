@@ -521,6 +521,15 @@ test("B335 a marketer tests two pages behind one link, and keeps the better one"
   await page.getByRole("button", { name: "Keep this page", exact: true }).last().click();
   await expect(run).toContainText("Ended");
   await expect(run).toContainText("kept");
+
+  // It is in the history in words, and fits a phone there.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(`${app.url}/w/${ws}/history`);
+  await page.getByRole("tab", { name: "Who did what" }).click();
+  await expect(page.getByRole("cell", { name: "Ended a page test" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Started a page test" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Added a landing page" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 test("B337 B338 a client's numbers show inside one site alone, and a filter is saved to pick again", async ({

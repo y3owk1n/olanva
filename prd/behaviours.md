@@ -453,6 +453,7 @@ payload a destination module produces. The tag is the build order step in
   console shows only that it is set and its last four characters.
 - B125 [3] Every edit, publish, rollback, replay and erasure is in the audit
   log with its actor and time.
+  The console says each in words, and someone taken out is named by their email.
 - B126 [5] Preview of a draft shows, for the last 100 matching stored events,
   the payload each changed destination gets under the published config and
   under the draft. No request reaches a vendor.

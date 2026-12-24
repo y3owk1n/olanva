@@ -152,6 +152,15 @@ test("B125 every edit, publish and rollback is in the audit log with actor and t
   expect(entries.every((e: any) => Date.parse(e.at) > Date.now() - 60_000)).toBe(true);
 });
 
+test("B125 taking someone out of a workspace is logged with who it was, and only when they were in it", async () => {
+  const { path, users } = await h.workspace({ mia: { role: "owner" }, lu: { role: "viewer" } });
+  const { members } = (await users.mia!.get(`${path}/members`)).body;
+  const lu = members.find((m: { email: string }) => m.email === users.lu!.email);
+  for (let i = 0; i < 2; i++) expect((await users.mia!.del(`${path}/members/${lu.userId}`)).status).toBe(204);
+  const { entries } = (await users.mia!.get(`${path}/audit`)).body;
+  expect(entries.filter((e: any) => e.action === "member.remove").map((e: any) => e.target)).toEqual([users.lu!.email]);
+});
+
 test("B142 a user has a role per workspace and sees only their own workspaces", async () => {
   const a = await h.workspace({ sam: { role: "marketer" } });
   const b = await h.workspace();

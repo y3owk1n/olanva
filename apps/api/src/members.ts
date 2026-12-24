@@ -87,11 +87,14 @@ export function memberRoutes(deps: ApiDeps) {
     const m = c.get("member");
     need(m, "manage");
     await c.get("ws")(async (tx) => {
-      await tx
+      const [gone] = await tx
         .delete(members)
-        .where(and(eq(members.workspaceId, m.workspaceId), eq(members.userId, c.req.param("userId"))));
+        .where(and(eq(members.workspaceId, m.workspaceId), eq(members.userId, c.req.param("userId"))))
+        .returning({ id: members.userId });
+      if (!gone) return;
       await hasOwner(tx, [m.workspaceId]);
-      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "member.remove", c.req.param("userId"));
+      const who = await tx.execute<{ email: string }>(sql`select email from auth."user" where id = ${gone.id}`);
+      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "member.remove", who.rows[0]?.email ?? null);
     });
     return c.body(null, 204);
   });

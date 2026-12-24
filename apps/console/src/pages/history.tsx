@@ -21,13 +21,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
-import { call, get, type AuditEntry, type Replay, type Version } from "@/lib/api";
+import { call, get, type Action, type AuditEntry, type Replay, type Version } from "@/lib/api";
 import { ago, count, itemLabel, sourceName, when } from "@/lib/format";
 import { useItemNames } from "@/lib/item-names";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 
-// What a person did, in words. An action this list does not know reads from its name.
-const DID: Record<string, string> = {
+// What a person did, in words.
+const DID: Record<Action, string> = {
   publish: "Published",
   rollback: "Went back to an older version",
   approve: "Approved changes",
@@ -65,8 +65,25 @@ const DID: Record<string, string> = {
   "tagger.open": "Picked on the site",
   "tagger.test": "Tested something caught on the site",
   "warehouse.reload": "Loaded a warehouse again",
+  "lead.mark": "Marked a lead",
+  "goals.set": "Changed the goals",
+  "note.add": "Added a note",
+  "note.remove": "Removed a note",
+  "share.add": "Made a client link",
+  "share.remove": "Stopped a client link",
+  "link.add": "Made a short link",
+  "link.change": "Changed a short link",
+  "link.remove": "Removed a short link",
+  "landing.add": "Added a landing page",
+  "landing.rename": "Renamed a landing page",
+  "landing.remove": "Removed a landing page",
+  "test.start": "Started a page test",
+  "test.end": "Ended a page test",
+  "test.remove": "Removed a page test",
+  "setup.use": "Used a setup file",
 };
-const did = (a: string) => DID[a] ?? a.replace(/[._]/g, " ").replace(/^./, (c) => c.toUpperCase());
+// One an older version wrote reads from its name.
+const did = (a: string) => DID[a as Action] ?? a.replace(/[._]/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 export function History() {
   const [params, setParams] = useSearchParams();
@@ -225,10 +242,12 @@ function Rollback({ version }: { version: number }) {
   );
 }
 
+const MARKED: Record<string, string> = { new: "New", good: "Good", won: "Won", bad: "Not a fit" };
 // What it was done to. A removed thing's own id says nothing.
 const target = (e: AuditEntry, names: Record<string, string>) => {
   const t = e.target ?? "";
-  if (/^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(t)) return "";
+  if (/^([0-9a-f]{8}-[0-9a-f-]{27}|[A-Za-z0-9]{32})$/.test(t) || e.action === "goals.set") return "";
+  if (e.action === "lead.mark") return MARKED[t] ?? t;
   return /^(destinations|plan|rules|audiences|rollups|traitQueries)\./.test(t) ? itemLabel(t, names) : sourceName(t);
 };
 
@@ -256,7 +275,7 @@ function Audit() {
   if (entries.length === 0)
     return <Nothing icon={<ScrollText />} title="Nothing logged yet" text="What each person changes shows here." />;
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       {can(ws, "manage") && (
         <Button asChild variant="outline" className="justify-self-end">
           <a href={`/api/v1${path}/audit.csv`} download>

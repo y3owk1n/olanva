@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "History says everything in words",
+    says: "Who did what showed some things by a raw name, such as Share add or Test start, and someone taken out as a code. Client links, short links, page tests, landing pages, goals, notes and marked leads all read plainly now, and it fits a phone.",
+    to: "history",
+  },
+  {
+    on: "2026-12-24",
     title: "What sends each event is named the same everywhere",
     says: "On an event's page, two servers both read as Your server, and a file as csv-import. Each now has its name beside it, as on Sources.",
     to: "tracking",
