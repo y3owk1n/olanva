@@ -58,7 +58,8 @@ OLANVA_COLLECTOR_URL=http://192.168.1.5:8080
 OLANVA_INGEST_PORT=8080
 ```
 
-That is for a look around. Without HTTPS, passwords cross the network unhidden.
+That is for a look around. Without HTTPS, passwords cross the network unhidden. Up to 0.2.1, the Copy buttons
+and writing down a sale by hand don't work there either.
 
 ### With a proxy of your own
 
