@@ -1,5 +1,7 @@
-import { readdir, rm, stat, utimes } from "node:fs/promises";
+import { readdir, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { brotliCompress } from "node:zlib";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
@@ -9,8 +11,10 @@ const api = process.env["OLANVA_API_DEV"] ?? "http://localhost:8081";
 const { hostname: host, protocol } = new URL(process.env["OLANVA_PUBLIC_URL"] ?? "http://localhost:5173");
 
 const assets = fileURLToPath(new URL("./dist/assets/", import.meta.url));
-const dropOld: Plugin = {
-  name: "drop-old",
+// The scripts and styles of this build. Each has a smaller copy beside it, made once, for a browser that takes it.
+let packable: string[] = [];
+const files: Plugin = {
+  name: "files",
   apply: "build",
   // A file is named by what is in it, so one that is there already is left alone. A browser asking as
   // it was written again would get half of it, and keeps what it gets for a year.
@@ -19,6 +23,7 @@ const dropOld: Plugin = {
     async handler(_, bundle) {
       const have = new Set(await readdir(assets).catch(() => []));
       const now = new Date();
+      packable = Object.keys(bundle).filter((f) => /^assets\/.*\.(js|css)$/.test(f));
       for (const f of Object.keys(bundle)) {
         const name = f.replace(/^assets\//, "");
         if (name === f || !have.has(name)) continue;
@@ -28,6 +33,16 @@ const dropOld: Plugin = {
     },
   },
   async closeBundle() {
+    const have = new Set(await readdir(assets).catch(() => []));
+    await Promise.all(
+      packable.map(async (f) => {
+        const name = f.replace(/^assets\//, "");
+        const small = `${name}.br`;
+        if (have.has(small)) return utimes(assets + small, new Date(), new Date());
+        await writeFile(`${assets}${small}.new`, await promisify(brotliCompress)(await readFile(assets + name)));
+        await rename(`${assets}${small}.new`, assets + small);
+      }),
+    );
     const old = Date.now() - 2 * 86_400_000;
     for (const f of await readdir(assets).catch(() => []))
       if ((await stat(assets + f)).mtimeMs < old) await rm(assets + f);
@@ -35,7 +50,7 @@ const dropOld: Plugin = {
 };
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), dropOld],
+  plugins: [react(), tailwindcss(), files],
   // The console allows no font written into a stylesheet (B296), so each stays a file.
   // A build leaves the files of the ones before it for two days, so a tab that is open goes on finding
   // its own (B313).

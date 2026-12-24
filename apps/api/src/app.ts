@@ -64,7 +64,11 @@ export function createApi(deps: ApiDeps) {
     const dir = deps.consoleDir;
     app.use(
       "/assets/*",
-      serveStatic({ root: dir, onFound: (_, c) => c.header("cache-control", "public, max-age=31536000, immutable") }),
+      serveStatic({
+        root: dir,
+        precompressed: true,
+        onFound: (_, c) => c.header("cache-control", "public, max-age=31536000, immutable"),
+      }),
     );
     // One from an older build. The shell in its place would be read as a script.
     app.get("/assets/*", (c) => c.text("no such file", 404));
