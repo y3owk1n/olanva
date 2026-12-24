@@ -476,7 +476,8 @@ payload a destination module produces. The tag is the build order step in
 - B132 [3] A vendor error shows the vendor's message, the field it names and
   the fix suggested by the module's error catalogue.
 - B133 [5] When the SDK reports a CSP violation from a destination's browser
-  part, the console names the host the site must allow.
+  part, the console names the host the site must allow, for a week after it was last met. A host the
+  destination doesn't use is never named, whoever sends it.
 - B134 [4] Console counts show events with an `ephemeral` anonymous id apart
   from the rest, as before consent, and do not count them as visitors.
 - B135 [5] A server delivery whose mapped payload fails the module's

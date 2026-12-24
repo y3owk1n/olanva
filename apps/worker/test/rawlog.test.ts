@@ -4,8 +4,8 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { createIngest } from "@olanva/ingest";
 import type { RawLogLine } from "@olanva/spec";
 import { freshBucket, freshDatabase, seedSource, testS3, type TestDatabase } from "@olanva/testkit";
-import { asSystem, events, idHash } from "@olanva/db";
-import { pruneEvents } from "../src/maintenance.js";
+import { asSystem, cspReports, events, idHash } from "@olanva/db";
+import { pruneBlockedHosts, pruneEvents } from "../src/maintenance.js";
 import { openLines, pruneRawLog, startRawLogWriter } from "../src/rawlog.js";
 
 const s3 = testS3();
@@ -125,4 +125,19 @@ test("B393 events older than the days they are kept go, and 0 keeps them all", a
   expect(await left()).toEqual(["new", "old", "older"]);
   await pruneEvents(t.db, 90, now);
   expect(await left()).toEqual(["new"]);
+});
+
+test("B133 a blocked host nobody has met for a week is forgotten", async () => {
+  const { workspaceId } = await seedSource(t.db, "browser");
+  const now = new Date();
+  const seen = (host: string, days: number) => ({
+    workspaceId,
+    destination: "meta",
+    host,
+    directive: "img-src",
+    lastSeenAt: new Date(now.getTime() - days * 86_400_000),
+  });
+  await asSystem(t.db, (tx) => tx.insert(cspReports).values([seen("a.example", 1), seen("b.example", 8)]));
+  await pruneBlockedHosts(t.db, now);
+  expect((await asSystem(t.db, (tx) => tx.select().from(cspReports))).map((r) => r.host)).toEqual(["a.example"]);
 });

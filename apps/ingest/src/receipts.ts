@@ -1,8 +1,15 @@
-import { cspReports, inWorkspace, receipts } from "@olanva/db";
+import { catalogue } from "@olanva/catalogue";
+import { browserPlan } from "@olanva/config";
+import { inWorkspace, receipts } from "@olanva/db";
+import { published } from "@olanva/intake";
+import { allowedHost } from "@olanva/plugins";
 import { sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import { z } from "zod";
 import { type Deps, authenticate, readJson, tooMany } from "./deps.js";
+
+// B133: the most hosts kept of one destination, as a host under *.x can be made up.
+const MOST_HOSTS = 50;
 
 const receiptsSchema = z.object({
   writeKey: z.string(),
@@ -56,17 +63,21 @@ export function receiptRoutes(app: Hono, deps: Deps): void {
         ),
       );
     }
-    for (const r of parsed.data.csp ?? []) {
-      const now = deps.now();
-      await inWorkspace(db, source.workspaceId, (tx) =>
-        tx
-          .insert(cspReports)
-          .values({ workspaceId: source.workspaceId, ...r, lastSeenAt: now })
-          .onConflictDoUpdate({
-            target: [cspReports.workspaceId, cspReports.destination, cspReports.host, cspReports.directive],
-            set: { count: sql`${cspReports.count} + 1`, lastSeenAt: now },
-          }),
+    if (parsed.data.csp?.length) {
+      // The key is public, so a report counts only for a host its destination says it uses. The console tells the
+      // site's owner to allow it.
+      const plan = browserPlan((await published(deps, source.workspaceId)).config, catalogue);
+      const ours = parsed.data.csp.filter((r) =>
+        plan.some((d) => d.name === r.destination && allowedHost(r.host, d.hosts)),
       );
+      const now = deps.now();
+      for (const r of ours)
+        await inWorkspace(db, source.workspaceId, (tx) =>
+          tx.execute(sql`insert into csp_reports (workspace_id, destination, host, directive, last_seen_at)
+            select ${source.workspaceId}, ${r.destination}, ${r.host}, ${r.directive}, ${now.toISOString()}::timestamptz
+            where exists (select 1 from csp_reports where destination = ${r.destination} and host = ${r.host} and directive = ${r.directive}) or (select count(*) from csp_reports where destination = ${r.destination}) < ${MOST_HOSTS}
+            on conflict (workspace_id, destination, host, directive) do update set count = csp_reports.count + 1, last_seen_at = excluded.last_seen_at`),
+        );
     }
     return c.json({ ok: true });
   });

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
-import { asSystem, sources } from "@olanva/db";
+import { asSystem, cspReports, sources } from "@olanva/db";
 import { freshDatabase, seedConfig, seedSource, type TestDatabase } from "@olanva/testkit";
 import { createIngest } from "../src/app.js";
 
@@ -68,4 +68,44 @@ test("B229 on a source's collect host its own sites get CORS and cookies for the
   const path = await consent("www.shop.example", "https://www.shop.example");
   expect(path.headers.get("access-control-allow-origin")).toBeNull();
   for (const c of path.headers.getSetCookie()) expect(c).not.toContain("Domain=");
+});
+
+test("B133 a blocked host is kept only when its destination uses it, and made up ones can't fill the list", async () => {
+  const { writeKey, workspaceId } = await seedSource(t.db, "browser", ["https://shop.example"]);
+  const config = {
+    v: 1,
+    destinations: {
+      ga4: {
+        module: "ga4",
+        settings: { measurementId: "G-ABC123", apiSecret: "secret-123456" },
+        events: { "*": { path: "browser" } },
+      },
+    },
+  };
+  await seedConfig(t.db, workspaceId, 1, config, new Date(Date.now() - 1000));
+  const app = createIngest(t.db);
+  const report = (destination: string, hosts: string[]) =>
+    app.request("/v1/receipts", {
+      method: "POST",
+      headers: { origin: "https://shop.example" },
+      body: JSON.stringify({
+        writeKey,
+        receipts: [],
+        csp: hosts.map((host) => ({ destination, host, directive: "connect-src" })),
+      }),
+    });
+  const kept = async () =>
+    (await asSystem(t.db, (tx) => tx.select().from(cspReports))).filter((r) => r.workspaceId === workspaceId);
+  expect((await report("ga4", ["evil.example", "region1.google-analytics.com"])).status).toBe(200);
+  await report("nobody", ["region1.google-analytics.com"]);
+  expect((await kept()).map((r) => r.host)).toEqual(["region1.google-analytics.com"]);
+  for (const n of [1, 2])
+    await report(
+      "ga4",
+      Array.from({ length: 50 }, (_, i) => `x${n}-${i}.google-analytics.com`),
+    );
+  expect(await kept()).toHaveLength(50);
+  // One already there is still counted.
+  await report("ga4", ["region1.google-analytics.com"]);
+  expect((await kept()).find((r) => r.host.startsWith("region1"))!.count).toBe(2);
 });

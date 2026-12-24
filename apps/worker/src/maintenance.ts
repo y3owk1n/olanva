@@ -1,5 +1,5 @@
 import { lt, sql } from "drizzle-orm";
-import { asSystem, rollups, type Db } from "@olanva/db";
+import { asSystem, cspReports, rollups, type Db } from "@olanva/db";
 
 const PART = 10_000;
 
@@ -42,6 +42,12 @@ export async function pruneEvents(db: Db, days: number, now = new Date()): Promi
           ),
         )
       ).rowCount ?? 0;
+}
+
+// B133: Health shows a week of these, so older ones only take the room of new ones.
+export async function pruneBlockedHosts(db: Db, now = new Date()): Promise<void> {
+  const before = new Date(now.getTime() - 7 * 86_400_000);
+  await asSystem(db, (tx) => tx.delete(cspReports).where(lt(cspReports.lastSeenAt, before)));
 }
 
 // D25: rollups cover the lookback (OLANVA_ROLLUP_DAYS) and no further.

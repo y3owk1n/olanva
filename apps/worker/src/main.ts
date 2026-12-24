@@ -20,7 +20,7 @@ import {
   secretKeyFromEnv,
 } from "./env.js";
 import { every } from "./loop.js";
-import { pruneEvents, pruneIngestDedup, pruneRollups } from "./maintenance.js";
+import { pruneBlockedHosts, pruneEvents, pruneIngestDedup, pruneRollups } from "./maintenance.js";
 import { expireExports, pollErasures, runPrivacy } from "./privacy.js";
 import { pullSources } from "./sources.js";
 import { pruneRawLog, startRawLogWriter } from "./rawlog.js";
@@ -101,6 +101,7 @@ const loops = [
       })),
   ),
   every("dedup prune", 3_600_000, async () => void (await pruneIngestDedup(db))),
+  every("blocked hosts prune", 3_600_000, () => pruneBlockedHosts(db)),
   every("event prune", 3_600_000, () => pruneEvents(db, keep.events)),
   every("rollup prune", 3_600_000, () => pruneRollups(db, keep.rollups)),
   every("raw log prune", 3_600_000, () => pruneRawLog(s3, bucket, systemClock(), keep.raw)),
