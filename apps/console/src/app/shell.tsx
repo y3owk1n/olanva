@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, ChevronDown, ChevronsUpDown, Search } from "lucide-react";
 import {
   Navigate,
@@ -10,6 +10,7 @@ import {
   useParams,
   useResolvedPath,
 } from "react-router";
+import { toast } from "sonner";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   DropdownMenu,
@@ -63,7 +64,7 @@ export function Shell() {
   if (!me.data || !list.data) return null;
   // B142: a workspace the user is not in is not shown, as if it did not exist.
   const ws = list.data.find((w) => w.id === id);
-  if (!ws) return <Navigate to="/" replace />;
+  if (!ws) return <NotYours />;
   if (ws.role === "reports" && !REPORT_PAGES.includes(section))
     return <Navigate to={`/w/${ws.id}/performance`} replace />;
 
@@ -132,6 +133,14 @@ export function Shell() {
       </SidebarProvider>
     </WorkspaceProvider>
   );
+}
+
+// The same words whether there is one or not (B142).
+function NotYours() {
+  useEffect(() => {
+    toast.error("That workspace isn't one of yours. Ask someone in it to add you.", { id: "not-yours" });
+  }, []);
+  return <Navigate to="/" replace />;
 }
 
 function Me({ email, ws }: { email: string; ws: Workspace }) {

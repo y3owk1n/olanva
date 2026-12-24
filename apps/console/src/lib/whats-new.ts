@@ -10,6 +10,11 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "A link to a workspace that isn't yours says so",
+    says: "Opening a colleague's link to a workspace you aren't in only showed your own list, with no word on why. It now says to ask someone in it to add you.",
+  },
+  {
+    on: "2026-12-24",
     title: "Every page fits a tablet and a phone",
     says: "On a tablet the menu took so much room that Home, Consent, Leads and Landing pages were cut off at the side. It folds away there now, as on a phone. A test of two long page addresses fits a phone too.",
   },

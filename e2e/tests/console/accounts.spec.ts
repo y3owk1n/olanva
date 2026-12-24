@@ -23,6 +23,7 @@ test("B142 the console shows only the workspaces the user belongs to, with their
 
   await page.goto(`${app.url}/w/${hidden}`);
   await expect(page).toHaveURL(`${app.url}/`);
+  await expect(page.getByText("That workspace isn't one of yours.")).toBeVisible();
   await page.goto(`${app.url}/w/${shop}/settings`);
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 });

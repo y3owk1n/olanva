@@ -504,7 +504,8 @@ payload a destination module produces. The tag is the build order step in
 - B141 [7] Profiles never merge across workspaces. Two sites in one
   workspace share a profile only through a shared user id, email or phone.
 - B142 [3] A user can belong to several workspaces with a different role in
-  each, and the console shows only the workspaces they belong to.
+  each, and the console shows only the workspaces they belong to. A link to any other says to ask someone in
+  it, in the same words whether there is one or not.
 - B143 [1] The UUIDv5 event id of D8 uses the workspace id as its namespace,
   so the same `dedupKey` in two workspaces gives two ids.
 
