@@ -168,6 +168,7 @@ Compose file, so put them behind a load balancer on a platform of your own.
 | The same, with 80 or 443                                                   | Another web server runs here. Take `COMPOSE_PROFILES` out of `.env`, and [point that one at Olanva](install.md#with-a-proxy-of-your-own).   |
 | `service "setup" didn't complete successfully`                             | `docker compose logs setup` ends with the reason and what to change.                                                                        |
 | The browser can't reach it, or warns about the certificate                 | See `docker compose logs https`. The address has to point at this server, with ports 80 and 443 open to everyone. It tries again by itself. |
+| Every page is blank, on 0.2.0                                              | Take the slash off the end of `OLANVA_PUBLIC_URL`, then `docker compose up -d`. Later versions take it with or without.                     |
 | You lost the link to the first account                                     | `docker compose run --rm setup` says it again, until an account exists.                                                                     |
 
 Other ports, for a copy on your own machine:
