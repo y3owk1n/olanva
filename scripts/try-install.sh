@@ -23,10 +23,14 @@ call() { curl -sS -b "$box/jar" -c "$box/jar" -H 'content-type: application/json
 status() { call -o /dev/null -w '%{http_code}' "$@"; }
 pick() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" | head -1; }
 ready() { curl -fsS -o /dev/null -o /dev/null --retry 40 --retry-delay 1 --retry-all-errors "$api/readyz" "$collector/readyz" 2>/dev/null || wrong "it isn't answering"; }
-sign_in() { [ "$(status "$api/api/auth/sign-in/email" -d "{\"email\":\"try@shop.example\",\"password\":\"$1\"}")" = 200 ] || wrong "the admin can't sign in"; }
+# What is sent has a name of its own, as the sh on a Mac splits {a,b} inside quotes in quotes.
+sign_in() {
+  body="{\"email\":\"try@shop.example\",\"password\":\"$1\"}"
+  [ "$(status "$api/api/auth/sign-in/email" -d "$body")" = 200 ] || wrong "the admin can't sign in"
+}
 order() { # order <write key>:<secret> <id>
-  [ "$(curl -sS -o /dev/null -w '%{http_code}' -u "$1" -H 'content-type: application/json' "$collector/v1/batch" \
-    -d "{\"batch\":[{\"type\":\"track\",\"event\":\"Order Completed\",\"messageId\":\"$2\",\"userId\":\"u1\",\"properties\":{\"order_id\":\"$2\",\"total\":42,\"currency\":\"USD\"}}]}")" = 200 ]
+  body="{\"batch\":[{\"type\":\"track\",\"event\":\"Order Completed\",\"messageId\":\"$2\",\"userId\":\"u1\",\"properties\":{\"order_id\":\"$2\",\"total\":42,\"currency\":\"USD\"}}]}"
+  [ "$(curl -sS -o /dev/null -w '%{http_code}' -u "$1" -H 'content-type: application/json' "$collector/v1/batch" -d "$body")" = 200 ]
 }
 shows() { # shows <workspace> <order>
   for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -95,9 +99,11 @@ right "$last runs, with an order in it"
 # 2. The upgrade, with orders coming in all the while.
 export OLANVA_IMAGE=$new
 cp "$code/deploy/compose.yaml" .
+database=$(docker compose ps -q postgres)
 orders_start
 upgrade || wrong "the upgrade didn't work"
 orders_stop
+[ "$(docker compose ps -q postgres)" = "$database" ] || right "NOTE: this upgrade restarts the database, so say so in its notes"
 sign_in "$password"
 shows "$ws" 11111111-1111-4111-8111-111111111111
 order "$key" 22222222-2222-4222-8222-222222222222 || wrong "an order after the upgrade wasn't taken"
@@ -151,7 +157,8 @@ docker compose up -d --quiet-pull 2>"$box/said" || { cat "$box/said"; wrong "it 
 ready
 first=$(link)
 [ -n "$first" ] || wrong "setup didn't print a link"
-[ "$(status "$api/api/first-account" -d "{\"code\":\"$first\",\"email\":\"try@shop.example\",\"password\":\"a long password\"}")" = 201 ] || wrong "the first account wasn't made"
+body="{\"code\":\"$first\",\"email\":\"try@shop.example\",\"password\":\"a long password\"}"
+[ "$(status "$api/api/first-account" -d "$body")" = 201 ] || wrong "the first account wasn't made"
 sign_in "a long password"
 docker compose run --rm -T setup >"$box/said" 2>&1 </dev/null || { cat "$box/said"; wrong "setup didn't run again"; }
 ! grep -q 'start#' "$box/said" || wrong "it still offers the first account"
