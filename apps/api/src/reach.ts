@@ -35,12 +35,13 @@ export function reachRoutes(deps: ApiDeps) {
           state: "sent" | "failed" | "waiting" | "unsure" | "held";
           why: string | null;
           n: number;
-          at: string;
         }>(sql`
-          -- The best that became of it, first by its number, and what held it when nothing did better.
-          select event, destination, (array['sent', 'failed', 'waiting', 'unsure', 'held', 'held'])[left(best, 1)::int] as state, case when best like '5%' then substr(best, 2) end as why, count(*)::int as n, max(at) as at from (
-            select e.event, d.destination, max(d.updated_at) as at,
-              min(case when d.status in ('sent', 'fired') then '1' when d.status in ('dead', 'failed') then '2' when d.status in ('pending', 'retrying') then '3' when d.status = 'unconfirmed' then '4' when d.skip_reason <> 'duplicate' then '5' || d.skip_reason else '6' end collate "C") as best
+          -- The best that became of it, first by its number, and what held it when nothing did better. The
+          -- number and the reason stay apart, as making them one text is slow over millions.
+          select event, destination, (array['sent', 'failed', 'waiting', 'unsure', 'held', 'held'])[best] as state, case when best = 5 then why end as why, count(*)::int as n from (
+            select e.event, d.destination,
+              min(case when d.status in ('sent', 'fired') then 1 when d.status in ('dead', 'failed') then 2 when d.status in ('pending', 'retrying') then 3 when d.status = 'unconfirmed' then 4 when d.skip_reason <> 'duplicate' then 5 else 6 end) as best,
+              min(d.skip_reason collate "C") filter (where d.status = 'skipped' and d.skip_reason <> 'duplicate') as why
             from ol_came e join deliveries d on d.event_row = e.row where d.workspace_id = ${ws} group by e.event, d.destination, e.id
           ) x group by 1, 2, 3, 4`),
         await tx.execute<{
