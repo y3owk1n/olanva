@@ -34,7 +34,7 @@ order() { # order <write key>:<secret> <id>
 }
 shows() { # shows <workspace> <order>
   for _ in 1 2 3 4 5 6 7 8 9 10; do
-    ! call "$api/api/v1/w/$1/events?limit=100" | grep -q "$2" || return 0
+    ! call "$api/api/v1/w/$1/events?q=$2" | grep -q "$2" || return 0
     sleep 1
   done
   wrong "order $2 isn't in the console"
