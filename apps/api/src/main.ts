@@ -5,7 +5,7 @@ import { createAuth, ssoFromEnv } from "@olanva/auth";
 import { PRIVATE_RANGES } from "@olanva/cookies";
 import { address, secretKey } from "@olanva/config";
 import type { Server } from "node:http";
-import { connect, health, stopWell } from "@olanva/db";
+import { connect, diskRoom, health, stopWell } from "@olanva/db";
 import { catalogue } from "@olanva/catalogue";
 import { outgoing, type Outgoing } from "@olanva/outgoing";
 import { applyBlocks, checkUpdates, PluginIndex, Plugins } from "@olanva/plugins";
@@ -114,6 +114,7 @@ const app = createApi({
   publicUrl,
   now: () => new Date(),
   ...out,
+  disk: diskRoom,
   tail: new Tail(db),
   remember: { over: 1_000, keep: 5 * 60_000 },
   consoleDir,

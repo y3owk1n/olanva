@@ -1,6 +1,17 @@
+import { statfs } from "node:fs/promises";
 import type { Server } from "node:http";
 import { sql } from "drizzle-orm";
 import type { Db } from "./index.js";
+
+// B392: the room on this machine's disk, in bytes. A container sees the disk that Docker keeps everything on, so
+// it is the bundled database's and storage's too. It says nothing of a database that is somewhere else.
+export type Room = { free: number; size: number };
+export async function diskRoom(): Promise<Room> {
+  const s = await statfs("/");
+  return { free: s.bavail * s.bsize, size: s.blocks * s.bsize };
+}
+// A tenth of it, or 20 GB on a big one. Time enough to do something.
+export const wanted = (r: Room) => Math.min(r.size / 10, 20e9);
 
 // How a server process of ours starts, answers for itself and stops, the same for each.
 

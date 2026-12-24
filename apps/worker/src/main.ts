@@ -1,9 +1,10 @@
 import { createServer } from "node:http";
 import { hostname } from "node:os";
-import { connect } from "@olanva/db";
+import { connect, diskRoom } from "@olanva/db";
 import { catalogue } from "@olanva/catalogue";
 import { Plugins } from "@olanva/plugins";
 import { checkAlerts } from "./alerts.js";
+import { checkDisk } from "./disk.js";
 import { sendMarks } from "./lead-marks.js";
 import { sendSummaries } from "./summaries.js";
 import { evaluateAudiences } from "./audiences/evaluate.js";
@@ -69,6 +70,9 @@ const loops = [
       fetch: out.fetch,
       ...(mail ? { mail } : {}),
     }),
+  ),
+  every("disk", 10 * 60_000, () =>
+    checkDisk({ db, now: systemClock, disk: diskRoom, publicUrl, ...(mail ? { mail } : {}) }),
   ),
   every(
     "exchange rates",

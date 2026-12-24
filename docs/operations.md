@@ -125,6 +125,8 @@ A `rawlog.tar.gz` from 0.2.1 or before goes back as [its own guide](https://gith
 
 - **Alerts.** Under Health, set one for failed deliveries and one for the volume
   of your main conversion. They go to Slack or email.
+- **The disk.** An instance admin is told on Home, and by email if it is set, when less than a tenth of the server's
+  disk is left, or 20 GB on a big one. [What to do](#when-the-disk-fills).
 - **From outside.** Check that the console's address answers, and run
   [`olanva doctor`](cli.md) on a schedule. It exits with 1 and names what
   stopped working.
@@ -166,6 +168,16 @@ Pages, with 5 million events and 500,000 people in one workspace, on 2026-12-23:
 
 A small shop's pages open in well under half a second. To measure a machine of your
 own, see [Development](development.md#measure-its-speed).
+
+## When the disk fills
+
+A full disk stops Postgres, and collecting with it. In the order to try:
+
+1. Old versions of Olanva stay after an upgrade. `docker image prune -a` takes away every image nothing uses.
+2. Keep fewer [backups](#back-up) on the server, or have them go to another disk with `OLANVA_BACKUP_DIR`.
+3. Keep events for less time with `OLANVA_EVENT_RETENTION_DAYS` and `OLANVA_RAW_RETENTION_DAYS`. Postgres uses the room
+   again but doesn't give it back to the disk, so do this before it is full.
+4. Get a bigger disk.
 
 ## Scale
 

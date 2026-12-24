@@ -20,8 +20,8 @@ export type Client = {
 
 export async function harness(
   now: () => Date = () => new Date(),
-  // How vendors are reached, or all of what @olanva/outgoing gives.
-  vendor?: typeof fetch | Outgoing,
+  // How vendors are reached, or anything else the api is given.
+  vendor?: typeof fetch | Partial<Outgoing & ApiDeps>,
   plugins?: (db: TestDatabase["db"]) => NonNullable<ApiDeps["plugins"]>,
   index?: ApiDeps["index"],
   remember?: ApiDeps["remember"],

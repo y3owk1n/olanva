@@ -16,6 +16,8 @@ export type Attention =
   | { kind: "audience"; audience: string; title: string; error: string }
   | { kind: "site"; id: string; name: string; origin: string }
   | { kind: "costs"; platform: string; day: string }
+  // In bytes, and only for an instance admin.
+  | { kind: "disk"; free: number; size: number }
   // Its key ends by itself on this day. Where to renew it: a source by its id, or a destination by its name.
   | { kind: "expiring"; title: string; day: string; days: number; source?: string; destination?: string };
 

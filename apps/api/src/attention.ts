@@ -3,7 +3,7 @@ import type { Attention } from "@olanva/api-types";
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { connectors } from "@olanva/catalogue";
-import { alertRules, alerts, audienceSyncs, connections, sources, warehouseState, type Tx } from "@olanva/db";
+import { alertRules, alerts, audienceSyncs, connections, sources, wanted, warehouseState, type Tx } from "@olanva/db";
 import { fromFile } from "@olanva/insights";
 import type { ApiDeps, Env } from "./context.js";
 import { published } from "./published.js";
@@ -136,12 +136,17 @@ async function attention(tx: Tx, ws: string, deps: ApiDeps): Promise<Unsent<Atte
 
 export function attentionRoutes(deps: ApiDeps) {
   const w = new Hono<Env>();
-  w.get("/attention", async (c) =>
-    c.json(
+  w.get("/attention", async (c) => {
+    // B392: first, as everything stops when it is full.
+    const room = c.get("actor").instanceAdmin ? await deps.disk?.() : undefined;
+    return c.json(
       answer<{ items: Attention[] }>({
-        items: await c.get("ws")((tx) => attention(tx, c.get("member").workspaceId, deps)),
+        items: [
+          ...(room && room.free < wanted(room) ? [{ kind: "disk" as const, ...room }] : []),
+          ...(await c.get("ws")((tx) => attention(tx, c.get("member").workspaceId, deps))),
+        ],
       }),
-    ),
-  );
+    );
+  });
   return w;
 }

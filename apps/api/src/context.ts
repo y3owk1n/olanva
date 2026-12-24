@@ -1,6 +1,6 @@
 import type { Auth, Sso } from "@olanva/auth";
 import type { IpOptions } from "@olanva/cookies";
-import { CAN, type Db, type Role, type Tx } from "@olanva/db";
+import { CAN, type Db, type Role, type Room, type Tx } from "@olanva/db";
 import type { DestinationModule, SendContext } from "@olanva/plugin-kit";
 import type { Loaded, PluginIndex } from "@olanva/plugins";
 import type { Remember } from "./remember.js";
@@ -35,6 +35,8 @@ export type ApiDeps = {
   // How what was typed in the console is reached (B390). Tests replace it.
   fetch?: typeof fetch;
   socket?: SendContext["socket"];
+  // The room on the server's disk (B392). Without it, nothing is said of it.
+  disk?: () => Promise<Room>;
   // OLANVA_ROLLUP_DAYS, the longest window an audience rule may use (B117). 90 by default.
   rollupDays?: number;
   // The plugins this process has loaded (D30), kept in step (B235).

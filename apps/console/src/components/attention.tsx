@@ -13,6 +13,7 @@ import { useWorkspace } from "@/lib/workspace";
 type Line = { key: string; bad?: boolean; title: string; text: ReactNode; to?: string; action?: string };
 
 const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en", { month: "short", day: "numeric" });
+const gb = (bytes: number) => Number((bytes / 1e9).toFixed(bytes < 1e10 ? 1 : 0));
 const stop = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 
 function line(i: Item): Line {
@@ -77,6 +78,13 @@ function line(i: Item): Line {
       text: `Its access lasts ${i.days} days. Renew it before then, and nothing is missed.`,
       to: i.source ? `sources/${i.source}` : `destinations/${i.destination}`,
       action: "Renew it",
+    };
+  if (i.kind === "disk")
+    return {
+      key: "disk",
+      bad: true,
+      title: "The server's disk is nearly full.",
+      text: `${gb(i.free)} GB of ${gb(i.size)} is left. When it runs out, nothing more is collected. Make room on it, or get a bigger one.`,
     };
   return {
     key: `costs ${i.platform}`,

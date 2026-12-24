@@ -43,7 +43,7 @@ export function createApi(deps: ApiDeps) {
   app.use("*", compress());
   app.on(["GET", "POST"], "/api/auth/*", signIn(deps));
   app.route("/api", firstAccount(deps));
-  if (deps.metricsToken) app.get("/metrics", metrics(deps.db, deps.metricsToken));
+  if (deps.metricsToken) app.get("/metrics", metrics(deps.db, deps.metricsToken, deps.disk));
   app.route("/", installPage(deps));
   app.route("/api/v1/share", openShare(deps));
   app.use("/api/v1/*", actor(deps));

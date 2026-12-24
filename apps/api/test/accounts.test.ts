@@ -519,13 +519,15 @@ test("B304 monitoring reads what is waiting with its own token, and nothing else
     now: () => new Date(),
     tail: new Tail(h.t.db),
   };
-  const app = createApi({ ...deps, metricsToken: "s3cret" });
+  const app = createApi({ ...deps, metricsToken: "s3cret", disk: async () => ({ free: 5e9, size: 4e10 }) });
   const read = (headers: Record<string, string>) => app.request("/metrics", { headers });
   expect((await read({})).status).toBe(401);
   expect((await read({ authorization: "Bearer wrong" })).status).toBe(401);
   const ok = await read({ authorization: "Bearer s3cret" });
   expect(ok.status).toBe(200);
-  expect(await ok.text()).toMatch(/^olanva_events_waiting \d+$/m);
+  const text = await ok.text();
+  expect(text).toMatch(/^olanva_events_waiting \d+$/m);
+  expect(text).toMatch(/^olanva_disk_free_bytes 5000000000$/m);
   expect((await createApi(deps).request("/metrics", { headers: { authorization: "Bearer s3cret" } })).status).toBe(404);
 });
 

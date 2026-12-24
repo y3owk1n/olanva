@@ -1,4 +1,5 @@
 export { checkAlerts, type AlertDeps, type Mailer } from "./alerts.js";
+export { checkDisk } from "./disk.js";
 export { sendSummaries, type SummaryDeps } from "./summaries.js";
 export { flushRawLog, pruneRawLog, startRawLogWriter, type RawLogWriterOptions } from "./rawlog.js";
 export { systemClock, type Clock } from "./routing/clock.js";
