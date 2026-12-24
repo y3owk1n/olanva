@@ -1,12 +1,12 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { connect as dial, createServer, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import { encryptSecrets } from "@olanva/config";
 import { asSystem, connections, migrate, workspaces } from "@olanva/db";
 import { freshDatabase, freshWarehouseDatabase, S3_TEST } from "@olanva/testkit";
 
-vi.setConfig({ testTimeout: 30_000 });
 const after: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
   for (const f of after.splice(0).reverse()) await f();
@@ -78,4 +78,24 @@ test("B386 two setups at once take turns, one waits for a busy table, and an old
   const old = await setup(empty.url, randomBytes(32));
   expect(old.code).toBe(1);
   expect(old.said).toContain("A newer Olanva has used this database");
+});
+
+test("B386 setup waits for a database that is still starting", async () => {
+  const empty = await freshWarehouseDatabase();
+  after.push(empty.drop);
+  const real = new URL(empty.url);
+  const door = createServer((s) => {
+    const to = dial(Number(real.port), real.hostname);
+    s.pipe(to).pipe(s);
+    for (const end of [s, to]) end.on("error", () => (s.destroy(), to.destroy()));
+  });
+  await new Promise<void>((r) => door.listen(0, "127.0.0.1", r));
+  const { port } = door.address() as AddressInfo;
+  await new Promise((r) => door.close(r));
+  const url = Object.assign(new URL(empty.url), { host: `127.0.0.1:${port}` }).toString();
+  const running = setup(url, randomBytes(32));
+  await new Promise((r) => setTimeout(r, 2_500));
+  await new Promise<void>((r) => door.listen(port, "127.0.0.1", r));
+  after.push(() => new Promise((r) => door.close(r)));
+  expect(await running).toMatchObject({ code: 0 });
 });

@@ -55,12 +55,27 @@ async function refuseNewer(client: pg.Client): Promise<void> {
     );
 }
 
+// Postgres makes a new database with a server of its own, which looks ready and then stops. So one that refuses, or
+// says it is starting or stopping, gets half a minute.
+async function connectSoon(url: string): Promise<pg.Client> {
+  for (let left = 30; ; left--) {
+    const client = new pg.Client({ connectionString: url });
+    try {
+      await client.connect();
+      return client;
+    } catch (err) {
+      const { code } = err as { code?: string };
+      if (!["ECONNREFUSED", "ECONNRESET", "57P03"].includes(code ?? "") || left <= 1) throw err;
+      await new Promise((r) => setTimeout(r, 1_000));
+    }
+  }
+}
+
 // B386. Runs as the connecting user, which must be able to create tables and roles. What is new goes in as one
 // transaction, so it is all there or none of it. The version before is still running meanwhile.
 export async function migrate(url: string, opts: { tries?: number; waitMs?: number } = {}): Promise<void> {
   // One connection, which holds the lock until it closes, so two at once take turns.
-  const client = new pg.Client({ connectionString: url });
-  await client.connect();
+  const client = await connectSoon(url);
   try {
     await client.query(LOCK);
     // While a change waits for a table, everyone else waits behind it. So it gives up soon and tries again.
