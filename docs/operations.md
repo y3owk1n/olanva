@@ -158,6 +158,27 @@ Postgres memory next: set `OLANVA_DB_CACHE` to a quarter of the server's. `inges
 `api` can run as many copies as you like too, but each holds a port in this
 Compose file, so put them behind a load balancer on a platform of your own.
 
+## When it doesn't start
+
+`docker compose ps -a` shows which part stopped, and `docker compose logs <part>` why.
+
+| What you see                                                               | What to do                                                                                                                                  |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `address already in use` or `port is already allocated`, with 8080 or 8081 | Something else has that port. Pick others in `.env`, as below, and run `docker compose up -d` again.                                        |
+| The same, with 80 or 443                                                   | Another web server runs here. Take `COMPOSE_PROFILES` out of `.env`, and [point that one at Olanva](install.md#with-a-proxy-of-your-own).   |
+| `service "setup" didn't complete successfully`                             | `docker compose logs setup` ends with the reason and what to change.                                                                        |
+| The browser can't reach it, or warns about the certificate                 | See `docker compose logs https`. The address has to point at this server, with ports 80 and 443 open to everyone. It tries again by itself. |
+| You lost the link to the first account                                     | `docker compose run --rm setup` says it again, until an account exists.                                                                     |
+
+Other ports, for a copy on your own machine:
+
+```sh
+OLANVA_PUBLIC_URL=http://localhost:9081
+OLANVA_API_PORT=127.0.0.1:9081
+OLANVA_COLLECTOR_URL=http://localhost:9080
+OLANVA_INGEST_PORT=127.0.0.1:9080
+```
+
 ## When something is wrong
 
 | What you see                             | What to do                                                                                                                                                                            |

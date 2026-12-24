@@ -6,6 +6,7 @@
 # Olanva
 
 [![Checks](https://github.com/y3owk1n/olanva/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/y3owk1n/olanva/actions/workflows/check.yml)
+[![Release](https://img.shields.io/github/v/release/y3owk1n/olanva)](https://github.com/y3owk1n/olanva/releases)
 [![Licence](https://img.shields.io/github/license/y3owk1n/olanva)](LICENSE)
 
 **Know which marketing made the sale. Even weeks later.**
@@ -141,6 +142,9 @@ docker compose logs setup
 
 Open the link at the end, make your account and create a workspace. The checklist on its
 home page takes you from there.
+
+It starts empty. To look around with two months of made-up customers, ads and sales in it, run it
+[from source](CONTRIBUTING.md) with `pnpm demos`.
 
 On a server it takes two lines more, and comes with HTTPS. See [Install](docs/install.md).
 

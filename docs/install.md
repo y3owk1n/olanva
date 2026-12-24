@@ -10,6 +10,8 @@ This puts Olanva on one server, behind HTTPS, from one Compose file.
 - A Linux server with [Docker](https://docs.docker.com/engine/install/) and its Compose
   plugin, and ports 80 and 443 open.
 - An address whose DNS points at it, such as `olanva.shop.example`.
+- Room. At rest it takes under 500 MB of memory, and 2.5 GB of disk before any events. See
+  [how much it takes](operations.md#how-much-it-takes) after that. Intel, AMD and ARM all work.
 
 ## Install it
 
@@ -32,6 +34,8 @@ docker compose logs setup
 The link at the end makes the first account, which runs this Olanva. It works once, and only someone
 who can read these logs has it, so a stranger who finds the address first can't claim it.
 
+Something else happened? See [when it doesn't start](operations.md#when-it-doesnt-start).
+
 **Keep a copy of its keys somewhere else.** They encrypt what you save for your tools. Without
 them, every tool's key has to be pasted in again.
 
@@ -43,6 +47,19 @@ docker compose run --rm keys show
 
 Leave the `.env` file out. It opens at `http://localhost:8081`, with no certificate and nothing on
 ports 80 or 443. `docker compose down -v` removes it and **everything in it**.
+
+To open that copy from another computer on your network, say where it is in `.env`, with this machine's
+address in place of `192.168.1.5`:
+
+```sh
+OLANVA_PUBLIC_URL=http://192.168.1.5:8081
+OLANVA_API_PORT=8081
+OLANVA_COLLECTOR_URL=http://192.168.1.5:8080
+OLANVA_INGEST_PORT=8080
+```
+
+That is for a look around. Without HTTPS, passwords cross the network unhidden, and on another computer the
+Copy buttons and writing down a sale by hand don't work, as browsers keep what they need for HTTPS.
 
 ### With a proxy of your own
 
