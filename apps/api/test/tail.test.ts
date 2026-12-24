@@ -1,6 +1,8 @@
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createIngest } from "@olanva/ingest";
 import { seedSource } from "@olanva/testkit";
+import { Tail } from "../src/index.js";
 import { harness } from "./harness.js";
 
 let h: Awaited<ReturnType<typeof harness>>;
@@ -66,4 +68,45 @@ test("B12 the console tail streams accepted events of its own workspace only (B1
   await send(web.writeKey, "Product Viewed", "mine-other-name");
   await send(web.writeKey, "Order Completed", "mine");
   expect((await events).map((e) => [e.ws, e.id, e.event])).toEqual([[mine.ws, "mine", "Order Completed"]]);
+});
+
+test("B398 an open live view goes on by itself after the database was away", async () => {
+  const mine = await h.workspace();
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], mine.ws, "web");
+  // Away as it opens, once. The next one to look isn't held to that.
+  let away = true;
+  const tail = new Tail({
+    $client: { connect: () => (away ? Promise.reject(new Error("away")) : h.t.db.$client.connect()) },
+  } as unknown as ConstructorParameters<typeof Tail>[0]);
+  await expect(tail.subscribe(mine.ws, () => {})).rejects.toThrow("away");
+  away = false;
+  const seen: string[] = [];
+  const stop = await tail.subscribe(mine.ws, (e) => seen.push(e.id));
+  // Restarted under it.
+  await h.t.db.transaction(async (tx) => {
+    await tx.execute(sql`set local role none`);
+    await tx.execute(
+      sql`select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and mode = 'ShareLock' and database = (select oid from pg_database where datname = current_database())`,
+    );
+  });
+  const ingest = createIngest(h.t.db);
+  let n = 0;
+  await expect
+    .poll(
+      async () => {
+        await ingest.request("/v1/batch", {
+          method: "POST",
+          headers: { origin: "https://shop.example" },
+          body: JSON.stringify({
+            writeKey: web.writeKey,
+            batch: [{ type: "track", event: "E", messageId: `after-${n++}`, anonymousId: "a1" }],
+          }),
+        });
+        return seen.length;
+      },
+      { timeout: 8_000, interval: 300 },
+    )
+    .toBeGreaterThan(0);
+  stop();
+  await tail.close();
 });

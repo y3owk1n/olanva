@@ -803,6 +803,7 @@ payload a destination module produces. The tag is the build order step in
   never a fault of the server, and never fails what came beside it.
 - B397 [12] A write key too long to be one is refused at once and not remembered, so strangers can't fill the
   collector's memory.
+- B398 [12] An open live view goes on by itself after the database was away.
 - B391 [12] One command backs up all of an install while it runs: the database, every event and its keys. Each backup is
   whole and can be put on a new server, takes room only for what is new, and the oldest go. One that can't be finished is
   never taken for a backup.
