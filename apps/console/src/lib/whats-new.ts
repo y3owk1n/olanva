@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "Printed pages are easier to read",
+    says: "A page came out of the printer, or as a PDF, with very small words. They are half as big again now and still fit the paper, so a long report can take one more sheet.",
+    to: "performance",
+  },
+  {
+    on: "2026-12-24",
     title: "Pressing twice adds one",
     says: "A double click on a slow connection could add a note or a client link twice, or make two keys and show you only one. It now adds one. If you use API keys or an AI assistant, look under Settings for a key you don't know and remove it.",
     to: "settings",
