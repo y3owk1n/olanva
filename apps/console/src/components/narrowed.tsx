@@ -110,8 +110,8 @@ function Save({ only }: { only: Only }) {
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     void call("POST", `${path}/filters`, { name: new FormData(e.currentTarget).get("name"), only }).then(async () => {
-      await qc.invalidateQueries({ queryKey: ["filters", path] });
       setOpen(false);
+      await qc.invalidateQueries({ queryKey: ["filters", path] });
     }, showError);
   }
   return (

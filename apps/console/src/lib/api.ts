@@ -16,7 +16,19 @@ export class ApiFailure extends Error {
 // google-ads. Written with its first letter as a code the word is the same to the server.
 const quiet = (path: string) => path.replace(/(?<=[/_-])a(?=ds?(?:[/_?-]|$))/gi, "%61");
 
-export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+// B403: pressing a button twice sends it once. The second press gets the first one's answer.
+const sending = new Map<string, Promise<unknown>>();
+export function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (method !== "POST") return send<T>(method, path, body);
+  const key = `${path} ${JSON.stringify(body)}`;
+  const first = sending.get(key) as Promise<T> | undefined;
+  if (first) return first;
+  const now = send<T>(method, path, body).finally(() => sending.delete(key));
+  sending.set(key, now);
+  return now;
+}
+
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(quiet(path.startsWith("/api/") ? path : `/api/v1${path}`), {
     method,
     credentials: "same-origin",

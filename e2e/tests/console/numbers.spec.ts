@@ -828,3 +828,30 @@ test("B382 a marketer opens a campaign to see which ad pays for itself", async (
   await page.getByRole("radio", { name: "Ad sets" }).click();
   await expect(page.getByRole("list", { name: "spring, by ad set" })).toContainText("Women 25 to 40");
 });
+
+test("B403 pressing a button twice makes one thing", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Twice shop", [[mia, "owner"]]);
+  await signIn(page, mia);
+  // As on a slow connection.
+  await page.route(/\/(notes|shares|keys)$/, async (route) => {
+    if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 400));
+    await route.continue();
+  });
+  const made = async (what: "shares" | "keys") => {
+    const r = await page.request.get(`${app.url}/api/v1/w/${ws}/${what}`);
+    return ((await r.json()) as Record<string, unknown[]>)[what]!.length;
+  };
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  await page.getByRole("button", { name: "Client link" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Who is it for").fill("The owner");
+  await dialog.getByRole("button", { name: "Make a link" }).dblclick();
+  await expect(dialog.getByRole("list", { name: "Client links" }).getByRole("listitem")).toHaveCount(1);
+  expect(await made("shares")).toBe(1);
+
+  await page.goto(`${app.url}/w/${ws}/settings?tab=assistant`);
+  await page.getByRole("button", { name: "Connect an assistant" }).dblclick();
+  await expect(page.getByRole("button", { name: "Connect an assistant" })).toBeHidden();
+  expect(await made("keys")).toBe(1);
+});

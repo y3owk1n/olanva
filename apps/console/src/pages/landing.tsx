@@ -59,8 +59,8 @@ export function LandingPages() {
   const again = () => qc.invalidateQueries({ queryKey: ["landing", path] });
   const add = (url: string, name: string) =>
     call("POST", `${path}/landing-pages`, { url, name }).then(async () => {
-      await again();
       setAdding(false);
+      await again();
     }, showError);
 
   return (

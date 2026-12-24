@@ -22,8 +22,8 @@ export function AddNote() {
     const f = new FormData(e.currentTarget);
     try {
       await call("POST", `${path}/notes`, { day: f.get("day"), text: f.get("text") });
-      await qc.invalidateQueries({ queryKey: ["notes", path] });
       setOpen(false);
+      await qc.invalidateQueries({ queryKey: ["notes", path] });
     } catch (err) {
       showError(err);
     }

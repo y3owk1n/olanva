@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "Pressing twice adds one",
+    says: "A double click on a slow connection could add a note or a client link twice, or make two keys and show you only one. It now adds one. If you use API keys or an AI assistant, look under Settings for a key you don't know and remove it.",
+    to: "settings",
+  },
+  {
+    on: "2026-12-24",
     title: "A page says when it couldn't load something",
     says: "When a part of a page didn't load, it was gone without a word, or said something untrue, such as None sent in the last day or Tool not installed. That also flashed by while a page was loading. Now it waits for the answer, and tells you if none came, with a button to try again.",
     to: "destinations",
