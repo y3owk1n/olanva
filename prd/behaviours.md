@@ -146,7 +146,7 @@ payload a destination module produces. The tag is the build order step in
   original event ids. It skips deliveries already `sent` unless forced, and
   reports, without sending, events that happened longer ago than the
   module's `maxEventAge`, by the event's own time or its arrival, whichever
-  is earlier.
+  is earlier. One that a restart cuts short goes on from where it was, and sends nothing twice.
 - B37 [3] A published config routes every event received from 60 seconds
   after publish. Each event records the config version it was routed under.
 - B38 [3] Publishing a draft that fails the config schema is refused with the

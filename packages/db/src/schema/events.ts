@@ -249,6 +249,9 @@ export const replays = pgTable(
       .notNull()
       .default("queued"),
     report: jsonb().$type<Record<string, unknown>>(),
+    // The last raw log file done with, and when it last got anywhere, so another worker can go on from there.
+    reached: text(),
+    workedAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull(),
     finishedAt: timestamp({ withTimezone: true }),
   },

@@ -22,7 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { call, get, type AuditEntry, type Replay, type Version } from "@/lib/api";
-import { ago, itemLabel, sourceName, when } from "@/lib/format";
+import { ago, count, itemLabel, sourceName, when } from "@/lib/format";
 import { useItemNames } from "@/lib/item-names";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 
@@ -337,7 +337,9 @@ function Replays() {
                   .join(", ") || "Nothing to send again"
               : r.status === "queued"
                 ? "Starting"
-                : r.status}
+                : r.status === "failed"
+                  ? `Stopped. ${String(r.report?.["error"] ?? "")}`
+                  : `Sending, ${count(Number(r.report?.["resent"] ?? 0))} so far`}
           </p>
         </li>
       ))}

@@ -1,11 +1,12 @@
 import { eventTime } from "@olanva/people";
 import { gunzipSync } from "node:zlib";
 import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
-import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { comesFrom, eventKey, ruleFor, type DestinationConfig } from "@olanva/config";
 import { maxAge, type DestinationModule } from "@olanva/plugin-kit";
 import { asSystem, deliveries, events, inWorkspace, replays, sources, type Db, type Tx } from "@olanva/db";
 import type { RawLogLine } from "@olanva/spec";
+import { children } from "../rawlog.js";
 import type { Clock } from "./clock.js";
 import { gate } from "./gate.js";
 import type { VersionCache } from "./versions.js";
@@ -31,32 +32,56 @@ type Report = {
   notConfigured: string[];
 };
 
-// Runs the oldest queued replay (B36). Returns how many it ran.
+// How long one goes without getting anywhere before its worker is taken to have stopped.
+const STILL = 5 * 60_000;
+// Another worker has taken the replay over.
+class Taken extends Error {}
+
+// Runs the oldest replay waiting, or one whose worker stopped part way (B36). Returns how many it ran.
 export async function runReplay(deps: ReplayDeps): Promise<number> {
   const job = await asSystem(deps.db, async (tx) => {
+    const now = deps.now();
+    // From before how far one got was kept. Nobody can say what it sent, so it isn't sent again unasked.
+    await tx
+      .update(replays)
+      .set({
+        status: "failed",
+        report: { error: "Olanva restarted before it was done. Send them again" },
+        finishedAt: now,
+      })
+      .where(and(eq(replays.status, "running"), isNull(replays.workedAt)));
     const [r] = await tx
       .select()
       .from(replays)
-      .where(eq(replays.status, "queued"))
+      .where(
+        or(
+          eq(replays.status, "queued"),
+          and(eq(replays.status, "running"), lt(replays.workedAt, new Date(now.getTime() - STILL))),
+        ),
+      )
       .orderBy(asc(replays.id))
       .limit(1)
       .for("update", { skipLocked: true });
-    if (r) await tx.update(replays).set({ status: "running" }).where(eq(replays.id, r.id));
+    if (r) await tx.update(replays).set({ status: "running", workedAt: now }).where(eq(replays.id, r.id));
     return r;
   });
   if (!job) return 0;
-  let status: "done" | "failed" = "done";
-  let report: Record<string, unknown>;
+  const finish = (tx: Tx, status: "done" | "failed", report: Record<string, unknown>) =>
+    tx
+      .update(replays)
+      .set({ status, report, finishedAt: deps.now() })
+      .where(and(eq(replays.id, job.id), eq(replays.status, "running")));
   try {
     await deps.versions.refresh();
-    report = job.mode === "dead" ? await dead(deps, job) : await range(deps, job);
+    if (job.mode === "dead") await dead(deps, job, (tx, report) => finish(tx, "done", report));
+    else {
+      const report = await range(deps, job);
+      await asSystem(deps.db, (tx) => finish(tx, "done", report));
+    }
   } catch (err) {
-    status = "failed";
-    report = { error: err instanceof Error ? err.message : String(err) };
+    if (err instanceof Taken) return 1;
+    await asSystem(deps.db, (tx) => finish(tx, "failed", { error: err instanceof Error ? err.message : String(err) }));
   }
-  await asSystem(deps.db, (tx) =>
-    tx.update(replays).set({ status, report, finishedAt: deps.now() }).where(eq(replays.id, job.id)),
-  );
   return 1;
 }
 
@@ -70,6 +95,8 @@ function context(deps: ReplayDeps, job: Job) {
     blocked: 0,
     erased: 0,
     tooOld: { count: 0, eventIds: [] },
+    // What it came to before its worker stopped.
+    ...(job.reached !== null && job.report),
     notConfigured: [],
   };
   const targets = new Map<string, { module: DestinationModule<any>; purposes: string[]; config: DestinationConfig }>();
@@ -105,9 +132,9 @@ function context(deps: ReplayDeps, job: Job) {
   return { v, report, targets, now, tooOld, reset };
 }
 
-async function dead(deps: ReplayDeps, job: Job): Promise<Report> {
+// done: called with what it came to as the last of it, so it is all kept or none is.
+async function dead(deps: ReplayDeps, job: Job, done: (tx: Tx, report: Report) => Promise<unknown>): Promise<void> {
   const { report, targets, tooOld, reset } = context(deps, job);
-  if (targets.size === 0) return report;
   await inWorkspace(deps.db, job.workspaceId, async (tx) => {
     const rows = await tx
       .select({
@@ -135,8 +162,8 @@ async function dead(deps: ReplayDeps, job: Job): Promise<Report> {
       await reset(tx, r.id);
       report.resent++;
     }
+    await done(tx, report);
   });
-  return report;
 }
 
 async function range(deps: ReplayDeps, job: Job): Promise<Report> {
@@ -157,7 +184,9 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
       )
     ).map((s) => [s.id, s]),
   );
+  let reached = job.reached;
   for (const key of await rawKeys(deps.s3, deps.bucket, job.workspaceId, from, to)) {
+    if (reached !== null && key <= reached) continue;
     const obj = await deps.s3.send(new GetObjectCommand({ Bucket: deps.bucket, Key: key }));
     const text = gunzipSync(Buffer.from(await obj.Body!.transformToByteArray())).toString("utf8");
     const lines = text
@@ -234,7 +263,15 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
           report.resent++;
         }
       }
+      // Kept with what it sent, so one that goes on from here leaves out none and repeats none.
+      const mine = await tx
+        .update(replays)
+        .set({ reached: key, report, workedAt: deps.now() })
+        .where(and(eq(replays.id, job.id), reached === null ? isNull(replays.reached) : eq(replays.reached, reached)))
+        .returning({ id: replays.id });
+      if (!mine.length) throw new Taken();
     });
+    reached = key;
   }
   return report;
 }
@@ -276,22 +313,24 @@ async function ensureEvent(
 // Raw log objects whose hour overlaps [from, to).
 async function rawKeys(s3: S3Client, bucket: string, ws: string, from: Date, to: Date): Promise<string[]> {
   const out: string[] = [];
-  let token: string | undefined;
-  do {
-    const page = await s3.send(
-      new ListObjectsV2Command({
-        Bucket: bucket,
-        Prefix: `raw/ws=${ws}/`,
-        ...(token ? { ContinuationToken: token } : {}),
-      }),
-    );
-    for (const o of page.Contents ?? []) {
-      const m = /\/dt=(\d{4}-\d{2}-\d{2})\/hr=(\d{2})\//.exec(o.Key ?? "");
-      if (!m) continue;
-      const start = new Date(`${m[1]}T${m[2]}:00:00Z`).getTime();
-      if (start + 3_600_000 > from.getTime() && start < to.getTime()) out.push(o.Key!);
+  const [first, last] = [from, to].map((d) => d.toISOString().slice(0, 10)) as [string, string];
+  for (const src of await children(s3, bucket, `raw/ws=${ws}/`))
+    for (const dt of await children(s3, bucket, src)) {
+      const day = /\/dt=(\d{4}-\d{2}-\d{2})\/$/.exec(dt)?.[1];
+      if (!day || day < first || day > last) continue;
+      let token: string | undefined;
+      do {
+        const page = await s3.send(
+          new ListObjectsV2Command({ Bucket: bucket, Prefix: dt, ...(token ? { ContinuationToken: token } : {}) }),
+        );
+        for (const o of page.Contents ?? []) {
+          const hour = /\/hr=(\d{2})\//.exec(o.Key ?? "")?.[1];
+          if (!hour) continue;
+          const start = new Date(`${day}T${hour}:00:00Z`).getTime();
+          if (start + 3_600_000 > from.getTime() && start < to.getTime()) out.push(o.Key!);
+        }
+        token = page.IsTruncated ? page.NextContinuationToken : undefined;
+      } while (token);
     }
-    token = page.IsTruncated ? page.NextContinuationToken : undefined;
-  } while (token);
   return out.sort();
 }

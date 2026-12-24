@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { eq } from "drizzle-orm";
 import { catalogue } from "@olanva/catalogue";
+import { asSystem, replays } from "@olanva/db";
 import { createIngest } from "@olanva/ingest";
 import { fakeVendor, freshBucket, seedSource, testS3, type FakeVendor } from "@olanva/testkit";
 import { deliverDue, flushRawLog, routeBatch, runReplay, VersionCache } from "@olanva/worker";
@@ -88,4 +90,80 @@ test("B36 replay resends dead deliveries or raw log events with their ids, skips
 
   const entries = (await mia.get(`${path}/audit`)).body.entries.filter((e: any) => e.action === "replay");
   expect(entries).toHaveLength(5);
+});
+
+test("B36 a replay cut short by a restart goes on from where it was, and sends nothing twice", async () => {
+  const { ws, path, users } = await h.workspace({ mia: { role: "marketer" } });
+  const mia = users.mia!;
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
+  await mia.put(`${path}/draft`, {
+    config: { v: 1, destinations: { hook: { module: "webhook", settings: { url: vendor.url } } } },
+  });
+  await mia.post(`${path}/publish`);
+  const s3 = testS3();
+  const bucket = await freshBucket(s3);
+  const versions = new VersionCache(h.t.db);
+  await versions.refresh();
+  let now = new Date();
+  const deps = { db: h.t.db, versions, catalogue, now: () => now, secretKey: h.secretKey, s3, bucket };
+  const deliver = async () => {
+    while ((await deliverDue(deps)) > 0);
+  };
+  const from = new Date(now.getTime() - 60_000).toISOString();
+  const to = new Date(now.getTime() + 60_000).toISOString();
+  // A raw log file each.
+  const ids = ["cut-1", "cut-2", "cut-3"];
+  for (const id of ids) {
+    await createIngest(h.t.db).request("/v1/batch", {
+      method: "POST",
+      headers: { origin: "https://shop.example" },
+      body: JSON.stringify({
+        writeKey: web.writeKey,
+        batch: [{ type: "track", event: "Order Completed", messageId: id, anonymousId: "a1" }],
+      }),
+    });
+    await flushRawLog({ db: h.t.db, s3, bucket, instance: "test" });
+  }
+  while ((await routeBatch(deps)) > 0);
+  await deliver();
+  const sent = () =>
+    vendor.requests.flatMap((r) => r.body.batch.map((e: any) => e.messageId)).filter((id: string) => ids.includes(id));
+  expect(sent().sort()).toEqual(ids);
+
+  // The storage never answers for the second file, as when the worker is stopped there.
+  let reads = 0;
+  const stuck = new Proxy(s3, {
+    get: (on, k) =>
+      k === "send"
+        ? (command: any) =>
+            command.constructor.name === "GetObjectCommand" && ++reads === 2 ? new Promise(() => {}) : on.send(command)
+        : Reflect.get(on, k),
+  });
+  const asked = await mia.post(`${path}/replays`, { destinations: ["hook"], mode: "range", from, to, force: true });
+  const look = async () => (await mia.get(`${path}/replays/${asked.body.replay.id}`)).body.replay;
+  void runReplay({ ...deps, s3: stuck });
+  await expect.poll(async () => (await look()).report?.resent).toBe(1);
+  await deliver();
+  expect(sent()).toHaveLength(4);
+
+  // Left alone while it may still be at work, then taken up.
+  expect(await runReplay(deps)).toBe(0);
+  now = new Date(now.getTime() + 6 * 60_000);
+  expect(await runReplay(deps)).toBe(1);
+  await deliver();
+  expect(await look()).toMatchObject({ status: "done", report: { resent: 3 } });
+  expect(sent().sort()).toEqual([...ids, ...ids].sort());
+
+  // From before how far one got was kept, so it says so instead of sending unasked.
+  await asSystem(h.t.db, (tx) =>
+    tx
+      .update(replays)
+      .set({ status: "running", workedAt: null, reached: null })
+      .where(eq(replays.id, asked.body.replay.id)),
+  );
+  expect(await runReplay(deps)).toBe(0);
+  expect(await look()).toMatchObject({
+    status: "failed",
+    report: { error: expect.stringContaining("Send them again") },
+  });
 });

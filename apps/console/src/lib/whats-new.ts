@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "Sending again picks up where it stopped",
+    says: "If Olanva restarted while it sent events again, the rest never went and History said it was running for good. It goes on now, sends nothing twice and shows how far it is.",
+    to: "history",
+  },
+  {
+    on: "2026-12-24",
     title: "The back button counts",
     says: "Some browsers bring a page back without loading it again, and that visit to it was missed. It counts now, so you may see a few more page views.",
     to: "landing",
