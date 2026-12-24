@@ -1,5 +1,5 @@
 #!/bin/sh
-# B352, B384 to B386: puts the last release on this machine as anyone would, upgrades it to the code here, and
+# B352, B384 to B387: puts the last release on this machine as anyone would, upgrades it to the code here, and
 # then installs that from nothing. Beside any Olanva that is here already.
 #   scripts/try-install.sh [image]     (an image that is already built, instead of building this code)
 set -eu
@@ -9,7 +9,7 @@ api=http://localhost:8181 collector=http://localhost:8180
 export OLANVA_PUBLIC_URL=$api OLANVA_COLLECTOR_URL=$collector
 code=$PWD box=$(mktemp -d)
 clean() {
-  [ ! -f "$box/compose.yaml" ] || (cd "$box" && docker compose down -v >/dev/null 2>&1) || true
+  [ ! -f "$box/compose.yaml" ] || (cd "$box" && docker compose --profile https down -v >/dev/null 2>&1) || true
   rm -rf "$box"
 }
 trap clean EXIT
@@ -163,3 +163,16 @@ sign_in "a long password"
 docker compose run --rm -T setup >"$box/said" 2>&1 </dev/null || { cat "$box/said"; wrong "setup didn't run again"; }
 ! grep -q 'start#' "$box/said" || wrong "it still offers the first account"
 right "it installs from one file"
+
+# 7. B387: behind the proxy that comes with it, at an address copied from a browser, with one for the collector
+# that nobody could use.
+docker compose down -v >/dev/null 2>&1
+export COMPOSE_PROFILES=https OLANVA_HTTP_PORT=127.0.0.1:8190 OLANVA_HTTPS_PORT=127.0.0.1:8143
+export OLANVA_PUBLIC_URL=https://localhost/ OLANVA_COLLECTOR_URL=collector.shop.example
+docker compose up -d --quiet-pull 2>"$box/said" || { cat "$box/said"; wrong "it didn't start with its proxy"; }
+ready
+page() { curl -ksS --retry 20 --retry-delay 1 --retry-all-errors "https://localhost:8143$1"; }
+page /start | grep -q '<html' || wrong "the console isn't behind the proxy"
+page '/v1/sdk.js?k=none' | grep -q 'unknown write key' || wrong "the collector isn't behind the proxy"
+docker compose logs api 2>/dev/null | grep -q "OLANVA_COLLECTOR_URL needs https://" || wrong "it didn't say the collector's address is wrong"
+right "it comes with HTTPS"

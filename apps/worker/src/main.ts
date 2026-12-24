@@ -9,7 +9,7 @@ import { sendSummaries } from "./summaries.js";
 import { evaluateAudiences } from "./audiences/evaluate.js";
 import { syncAudiences } from "./audiences/sync.js";
 import { runTraitQueries } from "./audiences/traits.js";
-import { env, mailerFromEnv, s3FromEnv, secretKeyFromEnv } from "./env.js";
+import { env, mailerFromEnv, publicUrlFromEnv, s3FromEnv, secretKeyFromEnv } from "./env.js";
 import { every } from "./loop.js";
 import { pruneEvents, pruneIngestDedup, pruneRollups } from "./maintenance.js";
 import { expireExports, pollErasures, runPrivacy } from "./privacy.js";
@@ -27,6 +27,7 @@ import { VersionCache } from "./routing/versions.js";
 import { runWarehouses } from "./warehouse.js";
 
 const key = secretKeyFromEnv();
+const publicUrl = publicUrlFromEnv();
 const retentionDays = Number(process.env["OLANVA_EVENT_RETENTION_DAYS"] ?? 90);
 const rollupDays = Number(process.env["OLANVA_ROLLUP_DAYS"] ?? 90);
 const rawDays = Number(process.env["OLANVA_RAW_RETENTION_DAYS"] ?? 90);
@@ -63,7 +64,7 @@ const loops = [
       db,
       now: systemClock,
       secretKey: key,
-      publicUrl: process.env["OLANVA_PUBLIC_URL"] ?? "",
+      publicUrl,
       ...(mail ? { mail } : {}),
     }),
   ),
@@ -82,7 +83,7 @@ const loops = [
         db,
         now: systemClock,
         secretKey: key,
-        publicUrl: process.env["OLANVA_PUBLIC_URL"] ?? "",
+        publicUrl,
         ...(mail ? { mail } : {}),
       })),
   ),

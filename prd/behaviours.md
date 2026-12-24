@@ -781,6 +781,9 @@ payload a destination module produces. The tag is the build order step in
   before still collects. When it can't, it says why and that version goes on. Two at once take
   turns, a busy table is waited for without holding others up, and so is a database that is still
   starting. An older version refuses a newer database.
+- B387 [12] A slash at the end of an install's address changes nothing. One with no https:// or http://, or
+  with something after the host, stops the start before the database is touched, and says what to write.
+  A collector's address that can't be used is said in the logs, and events go on.
 - B306 [12] An admin puts workspaces in a group, such as a brand, a region or a client. A
   role on the group is that role in each of its workspaces, and in one added later. A role
   given in a workspace itself wins there, save that a group's owner is an owner in all of it

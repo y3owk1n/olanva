@@ -13,14 +13,14 @@ afterEach(async () => {
 });
 
 const SETUP = fileURLToPath(new URL("../dist/setup.js", import.meta.url));
-async function setup(url: string, key: Buffer) {
+async function setup(url: string, key: Buffer, at = "https://olanva.shop.example") {
   const p = spawn(process.execPath, [SETUP], {
     env: {
       PATH: process.env["PATH"],
       DATABASE_URL: url,
       OLANVA_SECRET_KEY: key.toString("base64"),
       OLANVA_AUTH_SECRET: "a-secret-of-this-install",
-      OLANVA_PUBLIC_URL: "https://olanva.shop.example",
+      OLANVA_PUBLIC_URL: at,
       S3_ENDPOINT: S3_TEST.endpoint,
       S3_BUCKET: `setup-${randomBytes(4).toString("hex")}`,
       AWS_ACCESS_KEY_ID: S3_TEST.accessKeyId,
@@ -78,6 +78,22 @@ test("B386 two setups at once take turns, one waits for a busy table, and an old
   const old = await setup(empty.url, randomBytes(32));
   expect(old.code).toBe(1);
   expect(old.said).toContain("A newer Olanva has used this database");
+});
+
+test("B387 setup takes an address with a slash at the end, and stops at one it can't use before changing anything", async () => {
+  const empty = await freshWarehouseDatabase();
+  after.push(empty.drop);
+  const bare = await setup(empty.url, randomBytes(32), "olanva.shop.example");
+  expect(bare.code).toBe(1);
+  expect(bare.said).toContain("OLANVA_PUBLIC_URL needs https://");
+  const under = await setup(empty.url, randomBytes(32), "https://shop.example/olanva");
+  expect(under.code).toBe(1);
+  expect(under.said).toContain("so use https://shop.example\n");
+  expect(await empty.query("select 1 from pg_namespace where nspname = 'drizzle'")).toHaveLength(0);
+
+  const slash = await setup(empty.url, randomBytes(32), "https://olanva.shop.example/");
+  expect(slash.code).toBe(0);
+  expect(slash.said).toContain("https://olanva.shop.example/start#");
 });
 
 test("B386 setup waits for a database that is still starting", async () => {

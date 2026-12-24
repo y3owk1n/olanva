@@ -1,6 +1,6 @@
 import { S3Client } from "@aws-sdk/client-s3";
 import { createTransport } from "nodemailer";
-import { secretKey } from "@olanva/config";
+import { address, secretKey } from "@olanva/config";
 import type { Mailer } from "./alerts.js";
 
 export function env(name: string): string {
@@ -10,6 +10,17 @@ export function env(name: string): string {
     process.exit(1);
   }
   return v;
+}
+
+// Where people open the console, or nothing when it isn't set.
+export function publicUrlFromEnv(): string {
+  const v = process.env["OLANVA_PUBLIC_URL"];
+  try {
+    return v ? address("OLANVA_PUBLIC_URL", v, true) : "";
+  } catch (err) {
+    process.stderr.write(`${(err as Error).message}\n`);
+    process.exit(1);
+  }
 }
 
 // Credentials come from the standard AWS variables.

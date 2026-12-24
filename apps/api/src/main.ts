@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { serve } from "@hono/node-server";
 import { createAuth, ssoFromEnv } from "@olanva/auth";
 import { PRIVATE_RANGES } from "@olanva/cookies";
-import { secretKey } from "@olanva/config";
+import { address, secretKey } from "@olanva/config";
 import type { Server } from "node:http";
 import { connect, health, stopWell } from "@olanva/db";
 import { catalogue } from "@olanva/catalogue";
@@ -21,8 +21,10 @@ function env(name: string): string {
 }
 
 let key: Buffer;
+let publicUrl: string;
 try {
   key = secretKey(process.env["OLANVA_SECRET_KEY"]);
+  publicUrl = address("OLANVA_PUBLIC_URL", env("OLANVA_PUBLIC_URL"), true);
 } catch (err) {
   process.stderr.write(`${(err as Error).message}\n`);
   process.exit(1);
@@ -55,7 +57,6 @@ const lookForUpdates = () =>
   );
 void lookForUpdates();
 setInterval(lookForUpdates, 86_400_000).unref();
-const publicUrl = env("OLANVA_PUBLIC_URL");
 let sso;
 try {
   sso = ssoFromEnv(process.env);
@@ -86,7 +87,14 @@ const ip = {
           .map((s) => s.trim())
           .filter(Boolean),
 };
-const collectorUrl = process.env["OLANVA_COLLECTOR_URL"];
+// One that can't be used is left out, as events still arrive without it (B387).
+let collectorUrl: string | undefined;
+try {
+  const v = process.env["OLANVA_COLLECTOR_URL"];
+  if (v) collectorUrl = address("OLANVA_COLLECTOR_URL", v);
+} catch (err) {
+  process.stderr.write(`${(err as Error).message}\n`);
+}
 const consoleDir = join(dirname(createRequire(import.meta.url).resolve("@olanva/console/package.json")), "dist");
 const metricsToken = process.env["OLANVA_METRICS_TOKEN"];
 const app = createApi({

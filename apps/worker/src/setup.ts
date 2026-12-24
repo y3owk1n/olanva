@@ -3,10 +3,11 @@ import { decryptSecrets } from "@olanva/config";
 import { CreateBucketCommand, HeadBucketCommand } from "@aws-sdk/client-s3";
 import { asSystem, connect, connections, migrate } from "@olanva/db";
 import { fillVisits } from "@olanva/insights";
-import { env, s3FromEnv, secretKeyFromEnv } from "./env.js";
+import { env, publicUrlFromEnv, s3FromEnv, secretKeyFromEnv } from "./env.js";
 
 // Run once before the other roles start, and again after each upgrade.
 const key = secretKeyFromEnv();
+const url = publicUrlFromEnv();
 try {
   await migrate(env("DATABASE_URL"));
 } catch (err) {
@@ -40,8 +41,6 @@ try {
 }
 
 // Last, so it is the end of what this says.
-const [url, secret] = [process.env["OLANVA_PUBLIC_URL"], process.env["OLANVA_AUTH_SECRET"]];
+const secret = process.env["OLANVA_AUTH_SECRET"];
 if (nobody && url && secret)
-  process.stdout.write(
-    `\nNobody has an account yet. Make the first one here:\n${new URL("/start", url).href}#${firstCode(secret)}\n`,
-  );
+  process.stdout.write(`\nNobody has an account yet. Make the first one here:\n${url}/start#${firstCode(secret)}\n`);

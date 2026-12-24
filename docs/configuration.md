@@ -5,8 +5,9 @@ Settings are environment variables. With Compose, set them in a file called `.en
 
 ## Where it is
 
-`OLANVA_PUBLIC_URL` is where people open the console, such as `https://olanva.shop.example`. Signing in from any
-other address is refused. Without it, Olanva is at `http://localhost:8081`, for that machine only.
+`OLANVA_PUBLIC_URL` is where people open the console, such as `https://olanva.shop.example`. It starts with
+`https://` or `http://` and has nothing after the host. Signing in from any other address is refused. Without it,
+Olanva is at `http://localhost:8081`, for that machine only.
 
 ## Its own keys
 

@@ -146,6 +146,10 @@ services:
     image: caddy:2.11
     profiles: [https]
     restart: unless-stopped
+    # An address copied from a browser ends in a slash, which to Caddy is that one page and no other (B387).
+    entrypoint: ["sh", "-c", "export HOSTS=$${HOSTS%/} && exec caddy run --config /etc/caddy/Caddyfile"]
+    environment:
+      HOSTS: ${OLANVA_HOSTS:-${OLANVA_PUBLIC_URL:-localhost}}
     configs:
       - source: https
         target: /etc/caddy/Caddyfile
@@ -158,7 +162,7 @@ services:
 configs:
   https:
     content: |
-      ${OLANVA_HOSTS:-${OLANVA_PUBLIC_URL:-localhost}} {
+      {$$HOSTS} {
         @collector path /v1/* /l/*
         reverse_proxy @collector ingest:8080
         reverse_proxy api:8080
