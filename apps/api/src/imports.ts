@@ -79,24 +79,31 @@ async function worthOf(tx: Tx, ws: string, events: SourceEvent[], now: Date) {
 const tally = (list: string[]) =>
   list.reduce<Record<string, number>>((all, x) => ({ ...all, [x]: (all[x] ?? 0) + 1 }), {});
 
-// Who the rows are about. One that names only an ad click nobody known made can't be placed.
+// Who the rows are about. One that names only an ad click nobody known made can't be placed. A local phone
+// number is read in the country the file's source has, as it is once it goes in (B45).
 async function matched(
   ws: Env["Variables"]["ws"],
   id: string,
   config: Parameters<typeof knownPeople>[2],
   rows: ReturnType<typeof read>["rows"],
   now: Date,
+  source: string,
 ) {
   const ok = rows.filter((r) => !r.blocked);
-  const known = await ws((tx) =>
-    knownPeople(
+  const known = await ws(async (tx) => {
+    const [from] = await tx
+      .select({ country: sources.country })
+      .from(sources)
+      .where(and(eq(sources.workspaceId, id), eq(sources.name, source)));
+    return knownPeople(
       tx,
       id,
       config,
       ok.map((r) => r.event!),
       now,
-    ),
-  );
+      from?.country ?? undefined,
+    );
+  });
   ok.forEach((r, i) => {
     const e = r.event!;
     const named = e.anonymousId || e.userId || (e.traits ?? e.context?.["traits"]) || e.context?.["externalIds"];
@@ -118,7 +125,7 @@ export function importRoutes(deps: ApiDeps) {
     const b = await body(c.req.raw, request);
     const { config } = await c.get("ws")((tx) => published(tx, m.workspaceId));
     const { header, rows, ask } = read(b.csv, b.spec, config.plan);
-    const match = await matched(c.get("ws"), m.workspaceId, config, rows, deps.now());
+    const match = await matched(c.get("ws"), m.workspaceId, config, rows, deps.now(), b.spec.source);
     const events = rows.flatMap((r) => (r.blocked ? [] : [r.event!]));
     const times = events.flatMap((e) => (e.timestamp ? [e.timestamp] : [])).sort();
     return c.json(
@@ -154,7 +161,7 @@ export function importRoutes(deps: ApiDeps) {
     const { config } = await c.get("ws")((tx) => published(tx, m.workspaceId));
     const { rows, ask } = read(b.csv, b.spec, config.plan);
     if (ask) throw new ApiError(400, `${ask} could be two days. Say whether the day or the month comes first`);
-    await matched(c.get("ws"), m.workspaceId, config, rows, deps.now());
+    await matched(c.get("ws"), m.workspaceId, config, rows, deps.now(), b.spec.source);
     const source = await c.get("ws")(async (tx) => {
       const [s] = await tx
         .select()

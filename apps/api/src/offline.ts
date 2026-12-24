@@ -25,9 +25,10 @@ export async function knownPeople(
   config: Config,
   events: SourceEvent[],
   now: Date,
+  country?: string,
 ): Promise<Known[]> {
   const rules = identityRules(config);
-  const named = events.map((e) => identifiersOf(e as never, rules, undefined));
+  const named = events.map((e) => identifiersOf(e as never, rules, country));
   const own = events.map((e) => Object.entries((e.context?.["clickIds"] ?? {}) as Record<string, string>));
   const key = (type: string, value: string) => `${type}\n${value}`;
   const by = new Map<string, string>();

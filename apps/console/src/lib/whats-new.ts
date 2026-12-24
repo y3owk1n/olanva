@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "A file's local phone numbers are matched before it goes in",
+    says: "The preview of a file could say nobody in it was known when it had phone numbers with no country code, even with a country picked for that file's source. It counts them now, as it does once the file is in.",
+    to: "offline",
+  },
+  {
+    on: "2026-12-24",
     title: "HubSpot keeps the newest details",
     says: "When HubSpot was down for a moment, a change that had to be sent again could put an old value back over a newer one, such as a plan someone had already moved on from. The newest one stays now.",
     to: "destinations",

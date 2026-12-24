@@ -178,7 +178,7 @@ payload a destination module produces. The tag is the build order step in
   and the server alike. "Every other event" is never one of them.
 - B45 [5] Phone numbers are normalised to E.164 using the event's country
   or the source default before hashing. Emails are trimmed and lowercased.
-  An event sent again or loaded into a warehouse is read the same way.
+  An event sent again or loaded into a warehouse is read the same way, and so is a file's preview.
 - B46 [5] A personal field never leaves the deployment unhashed for a
   destination whose module marks it hashed.
 - B47 [5] A Meta delivery for an event with a captured `fbclid` and no

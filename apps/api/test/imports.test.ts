@@ -380,3 +380,29 @@ test("B188 a file with semicolons or tabs is read as one with commas, and spaces
     });
   }
 });
+
+test("B45 B264 a file's local phone numbers are matched in its source's country before it goes in, as after", async () => {
+  const { path, users } = await h.workspace({ mia: { role: "owner" } });
+  const mia = users.mia!;
+  const file = (order: string, phone: string) => ({
+    csv: `Order,Phone,Amount\n${order},${phone},30\n`,
+    spec: {
+      type: "track",
+      event: "Order Completed",
+      offline: "store",
+      currency: "MYR",
+      columns: { Order: "id", Phone: "phone", Amount: "amount" },
+      source: "counter",
+      basis: { kind: "consent_elsewhere", purposes: ["marketing"] },
+    },
+  });
+  const first = await mia.post(`${path}/imports`, { ...file("P-1", "+60123456789"), confirmed: true });
+  expect([first.status, first.body.imported]).toEqual([200, 1]);
+  await route();
+  const local = file("P-2", "012-345 6789");
+  expect((await mia.post(`${path}/imports/preview`, local)).body.match.known).toBe(0);
+  const { sources } = (await mia.get(`${path}/sources`)).body;
+  const { id } = sources.find((s: { name: string }) => s.name === "counter");
+  expect((await mia.patch(`${path}/sources/${id}`, { country: "MY" })).status).toBe(200);
+  expect((await mia.post(`${path}/imports/preview`, local)).body.match.known).toBe(1);
+});
