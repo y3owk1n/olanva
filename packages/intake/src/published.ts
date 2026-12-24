@@ -51,8 +51,8 @@ export const startIntake = (
 // The source of a write key, known for a moment, so a busy one isn't asked for with every request. A
 // change to it takes that long to count.
 export async function sourceOf(deps: Intake, writeKey: string): Promise<Source | undefined> {
-  // No key has one, and Postgres can't be asked for it.
-  if (writeKey.includes("\0")) return undefined;
+  // B397: a real key is far shorter, and has no \0, which Postgres can't be asked for. Anything else isn't remembered.
+  if (writeKey.length > 200 || writeKey.includes("\0")) return undefined;
   const now = performance.now();
   const hit = deps.sources.get(writeKey);
   if (hit && now - hit.at < deps.cacheMs) return hit.source;

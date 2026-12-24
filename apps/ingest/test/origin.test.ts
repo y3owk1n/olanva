@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
 import { asSystem, cspReports, ingestQueue, sources } from "@olanva/db";
+import { sourceOf, startIntake } from "@olanva/intake";
 import { freshDatabase, seedConfig, seedSource, type TestDatabase } from "@olanva/testkit";
 import { createIngest } from "../src/app.js";
 
@@ -138,4 +139,18 @@ test("B395 what can't be kept is refused in words, by itself, and a zero charact
     tx.select().from(ingestQueue).where(eq(ingestQueue.workspaceId, workspaceId)),
   );
   expect(rows.map((r) => r.eventId)).toEqual(["z"]);
+});
+
+test("B397 a made-up write key too long to be one is refused, and nothing of it is remembered", async () => {
+  const intake = startIntake(t.db, { cacheMs: 60_000 });
+  expect(await sourceOf(intake, "k".repeat(400_000))).toBeUndefined();
+  expect(intake.sources.size).toBe(0);
+  const { writeKey } = await seedSource(t.db, "browser", ["https://shop.example"]);
+  expect((await sourceOf(intake, writeKey))?.writeKey).toBe(writeKey);
+  const res = await createIngest(t.db).request("/v1/batch", {
+    method: "POST",
+    headers: { origin: "https://shop.example" },
+    body: JSON.stringify({ writeKey: "k".repeat(400_000), batch: [{ type: "page", anonymousId: "a" }] }),
+  });
+  expect(res.status).toBe(401);
 });
