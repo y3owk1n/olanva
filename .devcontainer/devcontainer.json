@@ -1,0 +1,10 @@
+// Everything CONTRIBUTING.md asks for, in a container. Then: pnpm dev
+{
+  "name": "Olanva",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:26-bookworm",
+  "features": { "ghcr.io/devcontainers/features/docker-in-docker:4": { "moby": false } },
+  "postCreateCommand": "npm install -g pnpm && pnpm install",
+  // The console, the demo shop, the API and the collector.
+  "forwardPorts": [5173, 8070, 8081, 8082],
+  "customizations": { "vscode": { "extensions": ["oxc.oxc-vscode"] } }
+}

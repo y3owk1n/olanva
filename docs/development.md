@@ -101,8 +101,8 @@ For one package, `pnpm build` once, then `pnpm test` in its folder.
 
 One test runs the server SDK in Bun and Deno too, and leaves out what you don't have.
 
-Most editors format on save with the Oxc extension. To keep the big formatting commit out of
-`git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
+VS Code offers the Oxc extension, which formats on save. Most other editors have it too.
+To keep the big formatting commit out of `git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
 
 ## Change the database
 

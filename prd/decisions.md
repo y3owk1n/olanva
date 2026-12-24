@@ -1438,6 +1438,9 @@ through helps nobody. `CONTRIBUTING.md` holds only what a first change needs.
 It starts empty but for one workspace the demo shop sends to, so the first click shows up. Filling the demos
 took half of the first start, and most changes need none of it, so it is asked for by `pnpm demos`.
 
+A dev container has the three in it, for who has only Docker or keeps their machine clean. It runs the same
+commands and holds nothing else, so there is little to keep in step.
+
 ## D76. Releases are made by GitHub, from the commits
 
 Release Please reads the commits, keeps the next version waiting as a pull request, and a person decides
