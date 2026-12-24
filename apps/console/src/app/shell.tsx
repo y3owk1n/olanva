@@ -73,7 +73,7 @@ export function Shell() {
     <WorkspaceProvider value={{ me: me.data, ws, path: `/w/${ws.id}` }}>
       <SidebarProvider>
         <Sidebar>
-          <SidebarHeader className="gap-3 px-3 pt-4">
+          <SidebarHeader role="banner" className="gap-3 px-3 pt-4">
             <Wordmark className="px-2 text-xl" />
             <WorkspaceSwitcher current={ws} all={list.data} admin={me.data.instanceAdmin} />
             <FindButton onOpen={() => setFinding(true)} />

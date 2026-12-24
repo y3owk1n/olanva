@@ -733,3 +733,23 @@ test("B402 an open page and what is typed in it stay when a later read fails", a
   await expect(page.getByText(/couldn't load/)).toBeHidden();
   await expect(name).toHaveValue("Half ty");
 });
+
+test("B405 what the keyboard moves to is never under the unpublished changes", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Keys shop", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await addWebhook(page, ws, "orders", vendor.url);
+  await page.goto(`${app.url}/w/${ws}/spend`);
+  const bar = page.locator('section[aria-label="Unpublished changes"]');
+  await expect(bar).toBeVisible();
+  const buttons = page.getByRole("list", { name: "Ad platforms" }).getByRole("button");
+  await buttons.first().focus();
+  // Safari goes past links.
+  const at = page.locator(":focus");
+  for (let i = 0; i < 30 && !(await buttons.last().evaluate((b) => b === document.activeElement)); i++) {
+    await page.keyboard.press("Tab");
+    const [button, top] = [await at.boundingBox(), await bar.boundingBox()];
+    expect(button!.y + button!.height).toBeLessThanOrEqual(top!.y);
+  }
+  await expect(buttons.last()).toBeFocused();
+});

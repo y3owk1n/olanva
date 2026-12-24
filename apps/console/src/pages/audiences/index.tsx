@@ -167,15 +167,15 @@ export function AudiencesPage() {
                               <Members audience={key} name={a.name}>
                                 <button
                                   type="button"
-                                  className="group rounded-md px-1 text-right outline-none max-sm:-ml-1 max-sm:text-left focus-visible:ring-2 focus-visible:ring-ring"
-                                  aria-label={`${count(live.size)} ${live.size === 1 ? "member" : "members"}, ${ago(live.evaluatedAt)}. See who is in ${a.name}`}
+                                  className="group relative rounded-md px-1 text-right outline-none max-sm:-ml-1 max-sm:text-left focus-visible:ring-2 focus-visible:ring-ring"
                                 >
-                                  <p className="font-display text-2xl leading-none font-semibold underline-offset-4 group-hover:underline">
+                                  <span className="block font-display text-2xl leading-none font-semibold underline-offset-4 group-hover:underline">
                                     {count(live.size)}
-                                  </p>
-                                  <p className="mt-1 text-xs text-muted-foreground">
+                                  </span>
+                                  <span className="mt-1 block text-xs text-muted-foreground">
                                     {live.size === 1 ? "member" : "members"}, {ago(live.evaluatedAt)}
-                                  </p>
+                                  </span>
+                                  <span className="sr-only">. See who is in {a.name}</span>
                                 </button>
                               </Members>
                             ) : status.isPending ? (

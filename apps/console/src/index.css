@@ -137,6 +137,10 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* What the keyboard moves to, or a link jumps to, stops clear of the bar above and the draft below. */
+  html {
+    scroll-padding-block: 4rem 7rem;
+  }
   body {
     @apply bg-background text-foreground font-sans antialiased;
   }

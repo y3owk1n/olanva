@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "The keyboard stays in sight",
+    says: "Moving through a page with the Tab key could land on a button hidden under your unpublished changes. The page now scrolls so you always see where you are.",
+    to: "spend",
+  },
+  {
+    on: "2026-12-24",
     title: "Printed pages are easier to read",
     says: "A page came out of the printer, or as a PDF, with very small words. They are half as big again now and still fit the paper, so a long report can take one more sheet.",
     to: "performance",

@@ -306,12 +306,10 @@ function Got({ leg: l, onOpen }: { leg: Leg; onOpen: () => void }) {
   const held = heldOf(l);
   const total = x ? x.sent + x.failed + x.waiting + x.unsure + held : 0;
   let body: ReactNode;
-  let says: string;
   if (!l.to.as) {
-    says = l.to.why === "unknown" ? "No match" : "Not sent";
     body = (
       <span className="flex items-center gap-1.5 text-muted-foreground">
-        {says}
+        {l.to.why === "unknown" ? "No match" : "Not sent"}
         <Plus
           className="size-3.5 opacity-0 transition-opacity duration-150 group-hover/got:opacity-100 group-focus-visible/got:opacity-100"
           aria-hidden
@@ -319,13 +317,18 @@ function Got({ leg: l, onOpen }: { leg: Leg; onOpen: () => void }) {
       </span>
     );
   } else if (l.to.batch) {
-    says = l.batch?.error ? "Can't load" : "In batches";
-    body = <span className={l.batch?.error ? "font-medium text-fault" : "text-muted-foreground"}>{says}</span>;
+    body = (
+      <span className={l.batch?.error ? "font-medium text-fault" : "text-muted-foreground"}>
+        {l.batch?.error ? "Can't load" : "In batches"}
+      </span>
+    );
   } else if (!total) {
-    says = l.soon ? "Once published" : l.came ? "Not yet" : "Ready";
-    body = <span className={l.soon ? "text-draft" : "text-muted-foreground"}>{says}</span>;
+    body = (
+      <span className={l.soon ? "text-draft" : "text-muted-foreground"}>
+        {l.soon ? "Once published" : l.came ? "Not yet" : "Ready"}
+      </span>
+    );
   } else {
-    says = `${count(x!.sent)} got there${x!.failed ? `, ${count(x!.failed)} failed` : ""}`;
     body = (
       <>
         <span className="flex items-baseline gap-1.5">
@@ -333,6 +336,7 @@ function Got({ leg: l, onOpen }: { leg: Leg; onOpen: () => void }) {
             className={cn("text-base leading-none font-semibold tabular-nums", !x!.sent && "text-muted-foreground")}
           >
             {count(x!.sent)}
+            <span className="sr-only"> got there{x!.failed > 0 && ","}</span>
           </span>
           {x!.failed > 0 && <span className="text-xs font-medium text-fault">{count(x!.failed)} failed</span>}
         </span>
@@ -344,9 +348,11 @@ function Got({ leg: l, onOpen }: { leg: Leg; onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      aria-label={`${keyLabel(l.event)} to ${l.module.title}, ${says}`}
-      className="group/got grid h-14 w-full content-center gap-2 rounded-md px-2.5 text-left text-sm transition-colors duration-150 outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="group/got relative grid h-14 w-full content-center gap-2 rounded-md px-2.5 text-left text-sm transition-colors duration-150 outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
+      <span className="sr-only">
+        {keyLabel(l.event)} to {l.module.title},
+      </span>
       {body}
     </button>
   );
