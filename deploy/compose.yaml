@@ -20,9 +20,16 @@ x-healthy: &healthy
   retries: 6
   start_period: 30s
 
+# What each says is kept up to 50 MB, as Docker keeps all of it otherwise. The database and storage say
+# little, and a change to theirs would restart them.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
 x-app: &app
   image: ${OLANVA_IMAGE:-ghcr.io/y3owk1n/olanva:0.2.1} # x-release-please-version
   restart: unless-stopped
+  logging: *logging
   environment:
     DATABASE_URL: postgres://olanva@postgres:5432/olanva
     S3_ENDPOINT: http://rustfs:9000
@@ -147,6 +154,7 @@ services:
     image: caddy:2.11
     profiles: [https]
     restart: unless-stopped
+    logging: *logging
     # An address copied from a browser ends in a slash, which to Caddy is that one page and no other (B387).
     entrypoint: ["sh", "-c", "export HOSTS=$${HOSTS%/} && exec caddy run --config /etc/caddy/Caddyfile"]
     environment:

@@ -128,7 +128,7 @@ erasures again.
   worker.
 - **Health checks.** Each service answers `/healthz` when it runs and `/readyz` when
   it can work. Compose uses them already.
-- **Logs.** `docker compose logs -f ingest api worker`
+- **Logs.** `docker compose logs -f ingest api worker`. Each keeps its last 50 MB.
 - **Events, live.** `docker compose run --rm setup cli tail`
 
 ## How much it takes
