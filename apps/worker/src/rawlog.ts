@@ -13,7 +13,7 @@ export type RawLogWriterOptions = {
   s3: S3Client;
   bucket: string;
   instance: string;
-  // Well under B4's 60 seconds.
+  // Within B4's 60 seconds. Not much sooner, as each source gets a file each time, and a disk can only hold so many.
   intervalMs?: number;
 };
 
@@ -74,7 +74,7 @@ export function startRawLogWriter(opts: RawLogWriterOptions): { stop: () => Prom
         `raw log flush failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`,
       );
     });
-  }, opts.intervalMs ?? 10_000);
+  }, opts.intervalMs ?? 30_000);
   return {
     stop: async () => {
       stopped = true;

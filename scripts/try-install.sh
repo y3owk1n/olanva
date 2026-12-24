@@ -133,8 +133,8 @@ docker compose run --rm -T keys show </dev/null 2>/dev/null | grep -q '^OLANVA_S
 right "it keeps its own keys, and misses no order until it restarts ($missed then, of $((sent + missed)))"
 
 # 4. An upgrade that fails leaves what ran before running.
-# Events are written to the raw log every 10 seconds. Until then they are in the database.
-for _ in $(seq 20); do
+# Events are written to the raw log every 30 seconds. Until then they are in the database.
+for _ in $(seq 45); do
   [ "$(docker compose exec -T postgres psql -U olanva -qtAc 'select count(*) from raw_outbox' </dev/null)" != 0 ] || break
   sleep 1
 done
