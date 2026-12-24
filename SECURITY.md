@@ -24,12 +24,3 @@ A way for a workspace's member to read another workspace, for a visitor to reach
 the console's data, or for a saved key to be read back is
 always worth a report. So is a plugin that reaches a host, a file or personal
 details it wasn't allowed.
-
-## For maintainers
-
-Private reporting is a GitHub setting that only a public repo has. Turn it on
-the moment this one is public, or the button above isn't there:
-
-```sh
-gh api -X PUT repos/y3owk1n/olanva/private-vulnerability-reporting
-```
