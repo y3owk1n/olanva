@@ -1,6 +1,6 @@
 import type {
   Broken,
-  Company,
+  Companies,
   EachAds,
   Heard,
   Here,
@@ -178,12 +178,13 @@ export function insightRoutes(deps: ApiDeps) {
   );
   w.get("/companies", async (c) =>
     c.json(
-      answer<{ days: number; total: number; companies: Company[] }>(
+      answer<Companies>(
         await c.get("ws")(async (tx) =>
           companies(
             tx,
             await window(tx, c.get("member").workspaceId, c.req.query()),
             (c.req.query("q") ?? "").slice(0, 100),
+            c.req.query("stage"),
           ),
         ),
       ),

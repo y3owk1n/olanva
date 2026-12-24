@@ -8,7 +8,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { ago, plural } from "@/lib/format";
+import { ago, count, plural } from "@/lib/format";
 import { money, useCompanies, useRange, type Company } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { Failed } from "@/lib/workspace";
@@ -27,7 +27,7 @@ export function CompaniesPage() {
   // The command menu sends people here with a company named.
   const [text, setText] = useState(() => new URLSearchParams(location.search).get("q") ?? "");
   const [stage, setStage] = useState("all");
-  // Past the most that are listed, the server looks, once they stop typing.
+  // Past the most that are listed, the server looks, once they stop typing, and picks the stage.
   const [asked, setAsked] = useState("");
   const listed = useCompanies(days, "");
   const wide = (listed.data?.total ?? 0) > (listed.data?.companies.length ?? 0);
@@ -35,9 +35,10 @@ export function CompaniesPage() {
     const t = setTimeout(() => setAsked(wide ? text.trim() : ""), 300);
     return () => clearTimeout(t);
   }, [text, wide]);
-  const q = useCompanies(days, asked);
+  const q = useCompanies(days, asked, wide ? stage : "all");
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   const all = q.data?.companies ?? [];
+  const found = q.data?.found ?? 0;
   const find = text.trim().toLowerCase();
   const shown = all.filter(
     (c) =>
@@ -55,7 +56,7 @@ export function CompaniesPage() {
       </PageHeader>
       {!q.data ? (
         <Skeleton className="h-96 rounded-xl" />
-      ) : all.length === 0 ? (
+      ) : all.length === 0 && !wide ? (
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -91,13 +92,11 @@ export function CompaniesPage() {
               className="flex-wrap"
             >
               {Object.entries({ all: "All", lead: "Leads", qualified: "Qualified", won: "Customers" })
-                .filter(([k]) => k === "all" || k === "won" || all.some((c) => c.stage === k))
-                .map(([k, l]) => (
+                .map(([k, l]) => [k, l, k === "all" ? found : q.data.stages[k as keyof typeof q.data.stages]] as const)
+                .filter(([k, , n]) => k === "all" || k === "won" || n > 0 || k === stage)
+                .map(([k, l, n]) => (
                   <ToggleGroupItem key={k} value={k} className="rounded-md px-3">
-                    {l}{" "}
-                    <span className="text-muted-foreground">
-                      {k === "all" ? all.length : all.filter((c) => c.stage === k).length}
-                    </span>
+                    {l} <span className="text-muted-foreground">{count(n)}</span>
                   </ToggleGroupItem>
                 ))}
             </ToggleGroup>
@@ -119,7 +118,7 @@ export function CompaniesPage() {
           )}
           {q.data.total > all.length && (
             <p className="mt-3 text-sm text-muted-foreground">
-              The {all.length} here most lately, of {q.data.total.toLocaleString("en")}. Search finds the rest.
+              The {all.length} here most lately, of {count(q.data.total)}. Search finds the rest.
             </p>
           )}
         </>

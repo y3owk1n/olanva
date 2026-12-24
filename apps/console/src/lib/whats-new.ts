@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "Companies counts every customer",
+    says: "With more than 200 companies, Leads, Qualified and Customers counted and showed only those among the 200 here most lately. A customer from a while ago looked missing. Each one counts and shows them all now.",
+    to: "companies",
+  },
+  {
+    on: "2026-12-24",
     title: "A file's local phone numbers are matched before it goes in",
     says: "The preview of a file could say nobody in it was known when it had phone numbers with no country code, even with a country picked for that file's source. It counts them now, as it does once the file is in.",
     to: "offline",

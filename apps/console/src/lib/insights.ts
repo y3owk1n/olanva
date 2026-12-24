@@ -1,7 +1,7 @@
 import type {
   Performance,
   Journeys,
-  Company,
+  Companies,
   Broken,
   EachAds,
   Returning,
@@ -296,13 +296,13 @@ export const factName = (f: Fact | By, v: string | null) =>
         : v;
 
 // find is asked of the server, which looks through every company and not only those listed.
-export function useCompanies(days: string, find: string) {
+export function useCompanies(days: string, find: string, stage = "all") {
   const { path } = useWorkspace();
   return useQuery({
-    queryKey: ["companies", path, days, find],
+    queryKey: ["companies", path, days, find, stage],
     queryFn: () =>
-      get<{ days: number; total: number; companies: Company[] }>(
-        `${path}/companies?${new URLSearchParams({ ...asked(days), tz, ...(find && { q: find }) })}`,
+      get<Companies>(
+        `${path}/companies?${new URLSearchParams({ ...asked(days), tz, ...(find && { q: find }), ...(stage !== "all" && { stage }) })}`,
       ),
     placeholderData: keepPreviousData,
     staleTime: 60_000,

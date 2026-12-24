@@ -27,6 +27,17 @@ export type Company = {
   currency: string | null;
 };
 
+const STAGES = [null, "lead", "qualified", "won"] as const;
+type Stage = NonNullable<Company["stage"]>;
+export type Companies = {
+  days: number;
+  // How many were found, how many of those got to each stage, and how many are at the one asked for.
+  found: number;
+  stages: Record<Stage, number>;
+  total: number;
+  companies: Company[];
+};
+
 const word = (domain: string) =>
   domain
     .split(".")[0]!
@@ -35,13 +46,9 @@ const word = (domain: string) =>
 const time = (at: string | null) => (at ? new Date(at).toISOString() : null);
 
 // B252: known people gathered by the company they work at: their work email's domain, or the
-// company they gave. total is how many companies there are, of which the ones here most lately are
-// listed. find looks through them all, by company, name or email.
-export async function companies(
-  tx: Tx,
-  w: Window,
-  find = "",
-): Promise<{ days: number; total: number; companies: Company[] }> {
+// company they gave. The ones here most lately are listed. find looks through them all, by company, name or
+// email, and stage keeps those that got that far and no further.
+export async function companies(tx: Tx, w: Window, find = "", stage?: string): Promise<Companies> {
   const { ws } = w;
   await roomy(tx);
   await gather(tx, ws, ["order", "lead", "qualified", "won"], 0, w.to, w.money.currency, false);
@@ -75,6 +82,17 @@ export async function companies(
     got as (select person, max(case kind when 'lead' then 1 when 'qualified' then 2 else 3 end) as stage, sum(value) filter (where kind in ('won', 'order')) as value from ol_sold where person is not null group by 1)
     select s.id, s.key, coalesce(h.visits, 0) as visits, h.last, g.stage, g.value from ol_staff s left join here h using (person) left join got g using (person) where h.person is not null or g.person is not null`);
   await tx.execute(sql`analyze ol_here`);
+  await tx.execute(sql`drop table if exists pg_temp.ol_firms`);
+  await tx.execute(sql`create temp table ol_firms on commit drop as
+    with c as (select key, sum(visits)::int as visits, max(last) as last, max(stage) as stage, coalesce(sum(value), 0)::float8 as value from ol_here group by 1)
+    select * from c where true ${found}`);
+  const [all] = (
+    await tx.execute<Record<Stage, number> & { found: number }>(
+      sql`select count(*)::int as found, (count(*) filter (where stage = 1))::int as lead, (count(*) filter (where stage = 2))::int as qualified, (count(*) filter (where stage = 3))::int as won from ol_firms`,
+    )
+  ).rows;
+  const { found: many, ...stages } = all!;
+  const at = STAGES.indexOf(stage as Stage);
   const top = (
     await tx.execute<{
       key: string;
@@ -87,12 +105,11 @@ export async function companies(
       value: number;
       total: number;
     }>(sql`
-      with c as (select key, sum(visits)::int as visits, max(last) as last, max(stage) as stage, coalesce(sum(value), 0)::float8 as value from ol_here group by 1),
-      top as (select c.*, count(*) over ()::int as total from c where true ${found} order by last desc nulls last, visits desc, key limit ${MOST})
+      with top as (select c.*, count(*) over ()::int as total from ol_firms c ${at > 0 ? sql`where stage = ${at}` : sql``} order by last desc nulls last, visits desc, key limit ${MOST})
       select top.*, s.name, s.domain, s.known from top join (select key, max(company) as name, max(domain) as domain, count(*)::int as known from ol_staff where key in (select key from top) group by 1) s using (key)
       order by last desc nulls last, visits desc, key`)
   ).rows;
-  if (!top.length) return { days: w.days, total: 0, companies: [] };
+  if (!top.length) return { days: w.days, found: many, stages, total: 0, companies: [] };
   const keys = sql`(select value from jsonb_array_elements_text(${JSON.stringify(top.map((c) => c.key))}::jsonb))`;
   // The people to name, by who was here last.
   await tx.execute(sql`drop table if exists pg_temp.ol_named`);
@@ -133,7 +150,6 @@ export async function companies(
         ) x where page is not null group by 1, 2
       ) y where nth <= 3 order by key, nth`)
   ).rows;
-  const STAGES = [null, "lead", "qualified", "won"] as const;
   const out = new Map(
     top.map((c) => [
       c.key,
@@ -162,5 +178,5 @@ export async function companies(
     });
   for (const d of days) if (d.day >= 0 && d.day < w.days) out.get(d.key)!.days[d.day] = d.n;
   for (const p of pages) out.get(p.key)!.pages.push(p.page);
-  return { days: w.days, total: top[0]!.total, companies: [...out.values()] };
+  return { days: w.days, found: many, stages, total: top[0]!.total, companies: [...out.values()] };
 }

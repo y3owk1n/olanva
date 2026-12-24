@@ -356,6 +356,26 @@ test("B251 B252 a deal won in the CRM belongs to the ad that brought the lead we
     "ann@acme.example",
     "bo@gmail.com",
   ]);
+
+  // More than are listed have been here since, yet the one customer is counted, and is there when asked for.
+  await asSystem(h.t.db, (tx) =>
+    tx.execute(sql`
+      with p as (insert into profiles (workspace_id, created_at) select ${s.ws}, now() from generate_series(1, 205) returning id),
+      n as (select id, row_number() over () as i from p),
+      m as (insert into identifiers (workspace_id, type, value, profile_id, first_seen, last_seen) select ${s.ws}, 'email', 'x@firm' || i || '.example', id, now(), now() from n)
+      insert into visits (workspace_id, person, at, until, landed, said) select ${s.ws}, id::text, ${new Date(now - 1000).toISOString()}::timestamptz, ${new Date(now - 1000).toISOString()}::timestamptz, true, true from n`),
+  );
+  const many = (await s.mia.get(`${s.path}/companies?days=90`)).body;
+  expect(many).toMatchObject({ found: 206, total: 206, stages: { lead: 0, qualified: 0, won: 1 } });
+  expect(many.companies).toHaveLength(200);
+  expect(many.companies.some((c: { domain: string }) => c.domain === "acme.example")).toBe(false);
+  const won = (await s.mia.get(`${s.path}/companies?days=90&stage=won`)).body;
+  expect(won).toMatchObject({ found: 206, total: 1, companies: [{ domain: "acme.example" }] });
+  expect((await s.mia.get(`${s.path}/companies?days=90&stage=lead`)).body).toMatchObject({
+    total: 0,
+    stages: { won: 1 },
+    companies: [],
+  });
 });
 
 test("B251 a workspace that sells both ways switches between the two, and one side's events point out what isn't shown", async () => {

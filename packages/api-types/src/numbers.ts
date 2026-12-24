@@ -70,6 +70,16 @@ export type Company = {
   currency: string | null;
 };
 
+// found: how many there are, and stages how many of those got that far. total: how many are at the stage asked for,
+// of which companies has the ones here most lately.
+export type Companies = {
+  days: number;
+  found: number;
+  stages: Record<NonNullable<Company["stage"]>, number>;
+  total: number;
+  companies: Company[];
+};
+
 export type Visit = {
   at: string;
   until: string;
