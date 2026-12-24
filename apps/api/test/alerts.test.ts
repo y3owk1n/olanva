@@ -309,3 +309,20 @@ test("B276 a website that moved is told of, its new address added, and strangers
   expect(await send("https://www.example.co.uk")).toBe(200);
   expect(await home()).toEqual([]);
 });
+
+test("B131 an alert that can't be checked keeps no other from being raised", async () => {
+  const { ws, path, users } = await h.workspace({ mia: { role: "marketer" } });
+  const mia = users.mia!;
+  const rule = { kind: "volume", event: "Order Completed", window: "1h", threshold: 1, direction: "below", emails: [] };
+  const broken = await mia.post(`${path}/alert-rules`, { ...rule, name: "First" });
+  expect(broken.status).toBe(201);
+  expect((await mia.post(`${path}/alert-rules`, { ...rule, name: "Second" })).status).toBe(201);
+  await asSystem(h.t.db, (tx) =>
+    tx.execute(sql`update alert_rules set "window" = 'x' where workspace_id = ${ws} and name = 'First'`),
+  );
+  await checkAlerts({ db: h.t.db, now: () => new Date(), secretKey: h.secretKey });
+  const open = await asSystem(h.t.db, (tx) =>
+    tx.execute(sql`select r.name from alerts a join alert_rules r on r.id = a.rule_id where a.workspace_id = ${ws}`),
+  );
+  expect(open.rows).toEqual([{ name: "Second" }]);
+});

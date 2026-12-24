@@ -32,126 +32,126 @@ export function lately(window: string): string {
 export async function checkAlerts(deps: AlertDeps): Promise<void> {
   const now = deps.now();
   const rules = await asSystem(deps.db, (tx) => tx.select().from(alertRules).where(eq(alertRules.enabled, true)));
-  for (const rule of rules) {
-    if (rule.kind === "drop" || rule.kind === "waste" || rule.kind === "goal") {
-      await checkNumbers(deps, rule, now);
-      continue;
+  for (const rule of rules)
+    try {
+      await checkRule(deps, rule, now);
+    } catch (err) {
+      // The others are still looked at.
+      process.stderr.write(
+        `an alert of ${rule.workspaceId} could not be checked: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`,
+      );
     }
-    const since = new Date(now.getTime() - parseDuration(rule.window));
-    // A pull source works when a read succeeds, whether or not anything changed in the app.
-    let pulled = false;
-    // The tools that failed, when a rule watches them all.
-    let to = [rule.destination ?? ""];
-    const value = await asSystem(deps.db, async (tx) => {
-      // A silence rule's value is 1 while its source has worked within the window, else 0.
-      if (rule.kind === "silence") {
-        const [s] = await tx
-          .select({ id: sources.id, module: sources.module, resumedAt: sources.resumedAt })
-          .from(sources)
-          .where(
-            and(
-              eq(sources.workspaceId, rule.workspaceId),
-              eq(sources.name, rule.source ?? ""),
-              isNull(sources.removedAt),
-              isNull(sources.pausedAt),
-            ),
-          );
-        // Quiet while it was paused is not news, so it gets a whole window after (B345).
-        if (!s || (s.resumedAt && s.resumedAt >= since)) return 1;
-        pulled = ["pull", "costs"].includes(connectors[s.module ?? ""]?.kind ?? "");
-        const [ok] = await tx
-          .select({ at: sourceState.lastOkAt })
-          .from(sourceState)
-          .where(and(eq(sourceState.sourceId, s.id), gte(sourceState.lastOkAt, since)));
-        const [ev] = ok
-          ? [ok]
-          : await tx
-              .select({ at: events.receivedAt })
-              .from(events)
-              .where(
-                and(eq(events.workspaceId, rule.workspaceId), eq(events.sourceId, s.id), gte(events.receivedAt, since)),
-              )
-              .limit(1);
-        return ev ? 1 : 0;
-      }
-      if (rule.kind === "dead") {
-        const failed = await tx
-          .select({ destination: deliveries.destination, n: sql<number>`count(*)::int` })
-          .from(deliveries)
-          .where(
-            and(
-              eq(deliveries.workspaceId, rule.workspaceId),
-              rule.destination === "*" ? undefined : eq(deliveries.destination, rule.destination ?? ""),
-              eq(deliveries.status, "dead"),
-              gte(deliveries.updatedAt, since),
-            ),
-          )
-          .groupBy(deliveries.destination)
-          .orderBy(deliveries.destination);
-        if (failed.length) to = failed.map((f) => f.destination);
-        return failed.reduce((n, f) => n + f.n, 0);
-      }
-      // The site's copy and the server's are one event.
-      const [r] = await tx
-        .select({ n: sql<number>`count(distinct ${events.eventId})::int` })
-        .from(events)
+}
+
+type Rule = typeof alertRules.$inferSelect;
+async function checkRule(deps: AlertDeps, rule: Rule, now: Date): Promise<void> {
+  if (rule.kind === "drop" || rule.kind === "waste" || rule.kind === "goal") {
+    return checkNumbers(deps, rule, now);
+  }
+  const since = new Date(now.getTime() - parseDuration(rule.window));
+  // A pull source works when a read succeeds, whether or not anything changed in the app.
+  let pulled = false;
+  // The tools that failed, when a rule watches them all.
+  let to = [rule.destination ?? ""];
+  const value = await asSystem(deps.db, async (tx) => {
+    // A silence rule's value is 1 while its source has worked within the window, else 0.
+    if (rule.kind === "silence") {
+      const [s] = await tx
+        .select({ id: sources.id, module: sources.module, resumedAt: sources.resumedAt })
+        .from(sources)
         .where(
           and(
-            eq(events.workspaceId, rule.workspaceId),
-            eq(events.name, rule.event ?? ""),
-            gte(events.receivedAt, since),
+            eq(sources.workspaceId, rule.workspaceId),
+            eq(sources.name, rule.source ?? ""),
+            isNull(sources.removedAt),
+            isNull(sources.pausedAt),
           ),
         );
-      return r?.n ?? 0;
-    });
-    const crossed =
-      rule.kind === "silence"
-        ? value === 0
-        : rule.direction === "above"
-          ? value > rule.threshold
-          : value < rule.threshold;
-    const [open] = await asSystem(deps.db, (tx) =>
-      tx
-        .select()
-        .from(alerts)
-        .where(and(eq(alerts.ruleId, rule.id), isNull(alerts.closedAt))),
-    );
-    if (!crossed && open) {
-      await asSystem(deps.db, (tx) => tx.update(alerts).set({ closedAt: now }).where(eq(alerts.id, open.id)));
-    } else if (crossed && !open) {
-      const during = lately(rule.window);
-      const message =
-        rule.kind === "silence"
-          ? pulled
-            ? `${rule.source} hasn't been read in ${during}`
-            : `Nothing has come from ${rule.source} in ${during}`
-          : rule.kind === "dead"
-            ? `${value} ${value === 1 ? "event" : "events"} didn't reach ${to.join(", ")} in ${during}`
-            : value === 0
-              ? `No ${rule.event} in ${during}`
-              : `${rule.direction === "below" ? "Only " : ""}${value} ${rule.event} in ${during}, ${rule.direction === "below" ? "fewer" : "more"} than ${rule.threshold}`;
-      const [a] = await asSystem(deps.db, (tx) =>
-        tx
-          .insert(alerts)
-          .values({ workspaceId: rule.workspaceId, ruleId: rule.id, openedAt: now, value, message })
-          .onConflictDoNothing()
-          .returning(),
-      );
-      if (a)
-        await asSystem(deps.db, async (tx) =>
-          tx
-            .update(alerts)
-            .set({ notified: await notify(deps, rule, message) })
-            .where(eq(alerts.id, a.id)),
-        );
+      // Quiet while it was paused is not news, so it gets a whole window after (B345).
+      if (!s || (s.resumedAt && s.resumedAt >= since)) return 1;
+      pulled = ["pull", "costs"].includes(connectors[s.module ?? ""]?.kind ?? "");
+      const [ok] = await tx
+        .select({ at: sourceState.lastOkAt })
+        .from(sourceState)
+        .where(and(eq(sourceState.sourceId, s.id), gte(sourceState.lastOkAt, since)));
+      const [ev] = ok
+        ? [ok]
+        : await tx
+            .select({ at: events.receivedAt })
+            .from(events)
+            .where(
+              and(eq(events.workspaceId, rule.workspaceId), eq(events.sourceId, s.id), gte(events.receivedAt, since)),
+            )
+            .limit(1);
+      return ev ? 1 : 0;
     }
+    if (rule.kind === "dead") {
+      const failed = await tx
+        .select({ destination: deliveries.destination, n: sql<number>`count(*)::int` })
+        .from(deliveries)
+        .where(
+          and(
+            eq(deliveries.workspaceId, rule.workspaceId),
+            rule.destination === "*" ? undefined : eq(deliveries.destination, rule.destination ?? ""),
+            eq(deliveries.status, "dead"),
+            gte(deliveries.updatedAt, since),
+          ),
+        )
+        .groupBy(deliveries.destination)
+        .orderBy(deliveries.destination);
+      if (failed.length) to = failed.map((f) => f.destination);
+      return failed.reduce((n, f) => n + f.n, 0);
+    }
+    // The site's copy and the server's are one event.
+    const [r] = await tx
+      .select({ n: sql<number>`count(distinct ${events.eventId})::int` })
+      .from(events)
+      .where(
+        and(eq(events.workspaceId, rule.workspaceId), eq(events.name, rule.event ?? ""), gte(events.receivedAt, since)),
+      );
+    return r?.n ?? 0;
+  });
+  const crossed =
+    rule.kind === "silence"
+      ? value === 0
+      : rule.direction === "above"
+        ? value > rule.threshold
+        : value < rule.threshold;
+  const [open] = await asSystem(deps.db, (tx) =>
+    tx
+      .select()
+      .from(alerts)
+      .where(and(eq(alerts.ruleId, rule.id), isNull(alerts.closedAt))),
+  );
+  if (!crossed && open) {
+    await asSystem(deps.db, (tx) => tx.update(alerts).set({ closedAt: now }).where(eq(alerts.id, open.id)));
+  } else if (crossed && !open) {
+    const during = lately(rule.window);
+    const message =
+      rule.kind === "silence"
+        ? pulled
+          ? `${rule.source} hasn't been read in ${during}`
+          : `Nothing has come from ${rule.source} in ${during}`
+        : rule.kind === "dead"
+          ? `${value} ${value === 1 ? "event" : "events"} didn't reach ${to.join(", ")} in ${during}`
+          : value === 0
+            ? `No ${rule.event} in ${during}`
+            : `${rule.direction === "below" ? "Only " : ""}${value} ${rule.event} in ${during}, ${rule.direction === "below" ? "fewer" : "more"} than ${rule.threshold}`;
+    const [a] = await asSystem(deps.db, (tx) =>
+      tx
+        .insert(alerts)
+        .values({ workspaceId: rule.workspaceId, ruleId: rule.id, openedAt: now, value, message })
+        .onConflictDoNothing()
+        .returning(),
+    );
+    if (a) await tell(deps, rule, a.id, message);
   }
 }
 
 // B334: what the numbers say, once a day in the morning where the business is, and once at the start. One
 // alert for all it finds. Something new among them is told, as the first is not all there is.
 const MORNING = 7;
-async function checkNumbers(deps: AlertDeps, rule: typeof alertRules.$inferSelect, now: Date): Promise<void> {
+async function checkNumbers(deps: AlertDeps, rule: Rule, now: Date): Promise<void> {
   if (rule.nextAt && rule.nextAt > now) return;
   const tz = rule.tz ?? "UTC";
   // Taken before it is worked out, so two workers never both do.
@@ -201,21 +201,16 @@ async function checkNumbers(deps: AlertDeps, rule: typeof alertRules.$inferSelec
       .onConflictDoNothing()
       .returning(),
   );
-  if (a)
-    await asSystem(deps.db, async (tx) =>
-      tx
-        .update(alerts)
-        .set({ notified: await notify(deps, rule, message, "performance") })
-        .where(eq(alerts.id, a.id)),
-    );
+  if (a) await tell(deps, rule, a.id, message, "performance");
 }
 
-async function notify(
-  deps: AlertDeps,
-  rule: typeof alertRules.$inferSelect,
-  message: string,
-  page = "health",
-): Promise<Record<string, string>> {
+async function tell(deps: AlertDeps, rule: Rule, id: typeof alerts.$inferSelect.id, message: string, page?: string) {
+  // With no transaction open, as Slack or a mail server can take its time.
+  const notified = await notify(deps, rule, message, page);
+  await asSystem(deps.db, (tx) => tx.update(alerts).set({ notified }).where(eq(alerts.id, id)));
+}
+
+async function notify(deps: AlertDeps, rule: Rule, message: string, page = "health"): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   const look = deps.publicUrl ? ` ${deps.publicUrl}/w/${rule.workspaceId}/${page}` : "";
   if (rule.slack) {

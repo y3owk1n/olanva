@@ -474,7 +474,8 @@ payload a destination module produces. The tag is the build order step in
 - B131 [3] When a destination's dead deliveries, or those of all of them, or a
   chosen event's volume crosses its threshold, the console raises an alert
   and posts it to the configured email, or Slack or Discord webhook, in plain
-  words. An event the site and the server both send counts once.
+  words. An event the site and the server both send counts once. One that can't be checked keeps no other
+  from being raised.
 - B132 [3] A vendor error shows the vendor's message, the field it names and
   the fix suggested by the module's error catalogue.
 - B133 [5] When the SDK reports a CSP violation from a destination's browser
