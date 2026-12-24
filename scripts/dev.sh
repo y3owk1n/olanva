@@ -23,5 +23,9 @@ $(sed "s/^instance admin/  Sign in    /; s/^password       /  Password   /; s/  
   [ "$filled" != 0 ] || say "It starts empty. For two months of made-up customers to look at, stop this and run: pnpm demos"
 ) &
 
-exec pnpm exec turbo run watch dev --env-mode=loose --output-logs=new-only --concurrency=40 \
-  --filter "@olanva/ingest..." --filter "@olanva/api..." --filter "@olanva/worker..." --filter "@olanva/console" --filter "@olanva/seed"
+# Through a pipe with a name, so that Ctrl-C and how it ends are still turbo's own.
+pipe=$(mktemp -u) && mkfifo "$pipe"
+(exec <"$pipe" && rm "$pipe" && exec node scripts/quiet.mjs) &
+[ ! -t 1 ] || color=--color
+exec pnpm exec turbo run watch dev --env-mode=loose --output-logs=new-only --concurrency=40 $color \
+  --filter "@olanva/ingest..." --filter "@olanva/api..." --filter "@olanva/worker..." --filter "@olanva/console" --filter "@olanva/seed" >"$pipe" 2>&1
