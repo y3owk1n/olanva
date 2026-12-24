@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.1](https://github.com/y3owk1n/olanva/compare/v0.2.0...v0.2.1) (2026-12-24)
+
+
+### Features
+
+* **server:** give out the server library ([31a7d8c](https://github.com/y3owk1n/olanva/commit/31a7d8c66db046a351db24dfbb5b3dacd72ccd33))
+
+
+### Bug Fixes
+
+* **install:** accept a pasted address ([c986f40](https://github.com/y3owk1n/olanva/commit/c986f40362154540241b80b01a7d6a3306208bcc))
+* **install:** wait for a starting database ([3244953](https://github.com/y3owk1n/olanva/commit/32449537630c8f1a09b62d4a32a18aa957a41f65))
+
 ## [0.2.0](https://github.com/y3owk1n/olanva/compare/v0.1.0...v0.2.0) (2026-12-24)
 
 
