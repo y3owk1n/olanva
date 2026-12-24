@@ -98,4 +98,4 @@ By sending it you agree to share it under the [Apache 2.0 licence](LICENSE).
 | Something is odd after an update | Stop it, then `pnpm install` and `pnpm dev`                                 |
 | You want to start over           | `docker compose down -v`, then `pnpm dev`. It deletes all local Olanva data |
 
-Still stuck? Open an issue with what you ran and what it said.
+Still stuck? [Ask](https://github.com/y3owk1n/olanva/issues/new?template=question.yml), with what you ran and what it said.

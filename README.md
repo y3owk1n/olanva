@@ -165,6 +165,8 @@ On a server it takes two lines more, and comes with HTTPS. See [Install](docs/in
 | [Development](docs/development.md)             | How the code is laid out, all the tests, and measuring its speed   |
 | [Security](SECURITY.md)                        | Report a problem in private                                        |
 
+Not in there? [Ask a question](https://github.com/y3owk1n/olanva/issues/new?template=question.yml).
+
 ## How it works
 
 ```mermaid

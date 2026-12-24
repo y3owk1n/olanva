@@ -1,0 +1,26 @@
+name: A question
+description: You are stuck, or not sure how something works.
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        These may have it already: [when it doesn't start](https://github.com/y3owk1n/olanva/blob/main/docs/operations.md#when-it-doesnt-start), [when something is wrong](https://github.com/y3owk1n/olanva/blob/main/docs/operations.md#when-something-is-wrong) and [connect your site](https://github.com/y3owk1n/olanva/blob/main/docs/connect-your-site.md).
+
+        Leave out keys, passwords and real people's details, in pictures too.
+  - type: textarea
+    id: question
+    attributes:
+      label: What do you want to know, or do?
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried?
+      placeholder: The page or command, and what it said.
+  - type: input
+    id: version
+    attributes:
+      label: Which version?
+      description: "It is under What's new in the account menu. From source, give the commit. Leave it empty if you haven't installed it."
