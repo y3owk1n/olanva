@@ -662,6 +662,8 @@ export function createClient(opts: ClientOptions) {
   });
   // B328: whether the site has counted the page it is on itself, which stands in for ours.
   let counted = false;
+  // What it said of that page.
+  let own: [name?: unknown, properties?: Props | undefined] = [];
 
   // Each call returns the event id, to pass to a backend as x-ol-event-id (D8).
   const client = {
@@ -670,6 +672,7 @@ export function createClient(opts: ClientOptions) {
       enqueue({ type: "track", event, properties }, undefined, eventId(event, opts)),
     page: (name?: string, properties: Props = {}) => {
       counted = true;
+      own = [name, properties];
       return enqueue(page(name, properties));
     },
     identify: (id?: string, traits: Props = {}) => {
@@ -731,7 +734,10 @@ export function createClient(opts: ClientOptions) {
         identify: (a) => ({ type: "identify", traits: a[1] ?? {} }),
         group: (a) => ({ type: "group", groupId: a[0], traits: a[1] ?? {} }),
       };
-      if (method === "page") counted = true;
+      if (method === "page") {
+        counted = true;
+        own = [args[0], args[1] as Props | undefined];
+      }
       const f = fields[method];
       if (f)
         enqueue(
@@ -749,8 +755,10 @@ export function createClient(opts: ClientOptions) {
       () => {
         const at = new Date().toISOString();
         counted = false;
+        own = [];
         return () => counted || void enqueue(page(), at);
       },
+      () => void enqueue(page(...own)),
     );
   // Last, as a page left early is counted by listeners above and Chrome calls them in this order.
   addEventListener("pagehide", beacon);

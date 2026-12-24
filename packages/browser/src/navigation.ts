@@ -32,8 +32,9 @@ function settled(fn: () => void): () => void {
 
 // Calls arrive for the page a visitor is on and for each one after it, in an app that never reloads
 // too. What it returns runs once that page has settled, or as the visitor leaves it, while it still
-// shows. keyOf says what makes two addresses one page.
-export function onPage(keyOf: (u: URL) => string, arrive: () => (() => void) | undefined): void {
+// shows. keyOf says what makes two addresses one page. back is called for one the back button brings back as it
+// was left, with nothing loaded again.
+export function onPage(keyOf: (u: URL) => string, arrive: () => (() => void) | undefined, back?: () => void): void {
   let last: string | undefined;
   let pending: (() => void) | undefined;
   const visit = () => {
@@ -59,6 +60,7 @@ export function onPage(keyOf: (u: URL) => string, arrive: () => (() => void) | u
     if (keyOf(new URL(location.href)) !== last) pending?.();
     visit();
   });
+  if (back) addEventListener("pageshow", (e) => e.persisted && back());
   // Leaving before the page settles still counts the view.
   addEventListener("pagehide", () => pending?.());
 }

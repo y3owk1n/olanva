@@ -227,6 +227,26 @@ test.describe("B328 pages", () => {
     expect((await views(site))[1]).toEqual({ path: "/mugs", title: "Mugs" });
   });
 
+  test("B328 a page the back button brings back as it was left counts again, by the name the site gave it", async ({
+    page,
+  }) => {
+    html("/own", `<title>Own</title>${snippet(site.writeKey)}<script>olanva.page("Mine")</script>`);
+    for (const [path, seen] of [
+      ["/", { path: "/", title: "Home" }],
+      ["/own", { name: "Mine", path: "/own", title: "Own" }],
+    ] as const) {
+      const before = (await views(site)).length;
+      await page.goto(site.origin + path);
+      await loaded(page);
+      await expect.poll(async () => (await views(site)).slice(before), { timeout: 10_000 }).toEqual([seen]);
+      await page.evaluate(() => {
+        dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+        dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+      });
+      await expect.poll(async () => (await views(site)).slice(before), { timeout: 10_000 }).toEqual([seen, seen]);
+    }
+  });
+
   test("B328 a site that counts a page itself isn't counted twice, and can turn it off", async ({ page }) => {
     html("/own", `<title>Own</title>${snippet(site.writeKey)}<script>olanva.page("Mine")</script>`);
     html(

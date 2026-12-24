@@ -72,7 +72,8 @@ payload a destination module produces. The tag is the build order step in
 - B328 [1] The tag alone counts each page a visitor opens, with nothing else to call. In an app
   that never reloads, a new path is a new page, and a sort, a filter or a jump down the page is
   not. A site that calls `page` for one itself isn't counted twice, and `data-pages="off"` on the
-  tag leaves it to the site. A page the browser loads ahead counts once it is opened.
+  tag leaves it to the site. A page the browser loads ahead counts once it is opened, and
+  one the back button brings back counts again.
 - B332 [1] An email, a phone number, a name or a password in a page's address is hidden before
   anything keeps it or a tool gets it, in the page and at the collector. The page, the campaign
   and the ad click stay. An email a site sends on purpose is not touched.
@@ -532,7 +533,7 @@ payload a destination module produces. The tag is the build order step in
 
 - B160 [6] A codeless rule with a URL match, a click on a selector, a form
   submit or an element becoming visible emits its planned event once per
-  match, with the properties its extractors name.
+  match, with the properties its extractors name. A page the back button brings back is no new match.
 - B161 [6] A codeless rule never reads the value of an input, textarea or
   select, with one exception: a form rule may name one email or phone field
   as its identify field. Its value is read only on submit, only when the

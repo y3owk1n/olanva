@@ -170,6 +170,13 @@ test("B160 a page rule reads the page once it has loaded: with the tag in the he
     { name: "First Mug", path: "/spa/1" },
     { name: "Second Mug", path: "/spa/2" },
   ]);
+  // Brought back by the back button, a thank you page is no second sale.
+  await page.evaluate(() => {
+    dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+  await page.waitForTimeout(3000);
+  expect(w.byRule("spa")).toHaveLength(2);
 });
 
 test("B160 a page rule still counts the view when the visitor leaves a page that never settles", async ({ page }) => {
