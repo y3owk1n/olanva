@@ -64,7 +64,9 @@ const loops = [
   every("replay", 2000, () => runReplay({ ...deps, s3, bucket })),
   // Within B104's 15 minutes for a profile, sooner for events. Few at once, as each holds what it loads in memory.
   perClient("warehouse loads", versions, 3, (ws) => loadWorkspace({ ...deps, s3, bucket }, ws)),
-  every("privacy requests", 2000, () => runPrivacy({ ...deps, s3, bucket })),
+  // Apart, as an export can read for a long time and nobody's erasure waits for it.
+  every("erasures", 2000, () => runPrivacy({ ...deps, s3, bucket }, "erase")),
+  every("exports", 2000, () => runPrivacy({ ...deps, s3, bucket }, "export")),
   every("erasure status", 3_600_000, () => pollErasures(deps)),
   every("export expiry", 3_600_000, () => expireExports(db)),
   every("alerts", 60_000, () =>

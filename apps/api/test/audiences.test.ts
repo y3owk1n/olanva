@@ -174,6 +174,39 @@ test("B110 B111 B112 B114 B115 B116 B118 lapsed buyers sync to Meta as deltas, a
   expect(left.rows[0]!["n"]).toBe(0);
 });
 
+test("B92 erasing someone nobody knew is confirmed at the next check, and looking again changes nothing", async () => {
+  const s = await shop(
+    h,
+    {
+      destinations: {
+        ads: {
+          module: "meta-audiences",
+          settings: { adAccountId: "act_1234567" },
+          connection: "ads",
+          purposes: ["marketing"],
+        },
+      },
+    },
+    { ads: { module: "meta-audiences", secrets: { accessToken: "meta-token-0123456789abcdef" } } },
+    fakeMeta().fetch,
+  );
+  expect((await s.publish()).status).toBe(200);
+  const { body } = await s.users.pia!.post(`${s.path}/privacy/requests`, {
+    kind: "erase",
+    type: "email",
+    value: "nobody@shop.example",
+  });
+  const look = async () => (await s.users.pia!.get(`${s.path}/privacy/requests/${body.request.id}`)).body.request;
+  await runPrivacy(await s.deps());
+  expect((await look()).report.destinations).toMatchObject([{ destination: "ads", status: "requested" }]);
+  await pollErasures(await s.deps());
+  const first = await look();
+  expect(first.report.destinations).toMatchObject([{ destination: "ads", status: "confirmed" }]);
+  s.clock.now += 3_600_000;
+  await pollErasures(await s.deps());
+  expect((await look()).updatedAt).toBe(first.updatedAt);
+});
+
 test("B116 someone who leaves while the destination is turned off is removed from the same list once it is back on", async () => {
   const meta = fakeMeta();
   const buyers = { event: "Order Completed", days: 30 };

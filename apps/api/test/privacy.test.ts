@@ -370,6 +370,24 @@ test("B94 an export by any identifier holds the person's profile, consent, sends
   await s.deliver();
   await s.lines();
 
+  // One that reads for a long time holds up nobody's erasure.
+  const slow = await s.users.pia!.post(`${s.path}/privacy/requests`, {
+    kind: "export",
+    type: "email",
+    value: "x@y.example",
+  });
+  const never = new Proxy(s3, { get: (on, k) => (k === "send" ? () => new Promise(() => {}) : Reflect.get(on, k)) });
+  void runPrivacy({ ...(await s.deps()), s3: never }, "export");
+  const status = async (id: string) => (await s.users.pia!.get(`${s.path}/privacy/requests/${id}`)).body.request.status;
+  await expect.poll(() => status(slow.body.request.id)).toBe("running");
+  const erasure = await s.users.pia!.post(`${s.path}/privacy/requests`, {
+    kind: "erase",
+    type: "email",
+    value: "ann@shop.example",
+  });
+  await runPrivacy(await s.deps(), "erase");
+  expect(await status(erasure.body.request.id)).toBe("done");
+
   const r = await s.ask("export", "phone", "+44 20 7946 0000");
   expect(r).toMatchObject({ kind: "export", status: "done", file: true, report: { events: 2 } });
   const got = await s.users.pia!.get(`${s.path}/privacy/requests/${r.id}/file`);

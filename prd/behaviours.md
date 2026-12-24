@@ -374,12 +374,12 @@ payload a destination module produces. The tag is the build order step in
   profile through the graph is dropped at the router.
 - B92 [9] `olanva erase` prints a report naming each destination as requested,
   confirmed, failed or not offered. A requested one becomes confirmed or
-  failed when the vendor says so, checked hourly.
+  failed when the vendor says so, checked hourly. Someone in none of a tool's audiences, or never seen at all, is confirmed at that check.
 - B93 [9] After erasure, raw log lines for that profile return personal
   fields as undecryptable on read and in replay.
 - B94 [9] `olanva export` with any identifier writes the profile, traits,
   click ids, consent and subscriptions, audience memberships, sends, and
-  every raw log event for it to one JSON file.
+  every raw log event for it to one JSON file. However long it reads, nobody's erasure waits for it.
 - B95 [9] Raw log partitions older than the configured retention are
   deleted.
 - B393 [12] Events and the raw log are kept for as many days as the settings say, 90 when they say nothing, and for good

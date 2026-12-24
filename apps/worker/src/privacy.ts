@@ -33,6 +33,7 @@ import {
   type Tx,
 } from "@olanva/db";
 import type { RawLogLine } from "@olanva/spec";
+import { allOf } from "./loop.js";
 import { openLines } from "./rawlog.js";
 import { destinationSettings } from "./settings.js";
 import type { Clock } from "./routing/clock.js";
@@ -55,9 +56,11 @@ export type DestinationErasure =
   | (Erasure & { destination: string; title: string })
   | { destination: string; title: string; status: "not offered" };
 const VENDOR_TIMEOUT_MS = 30_000;
+// Raw log files an export reads at once.
+const AT_ONCE = 16;
 
-// Runs the oldest queued request (B90, B94). Returns how many it ran.
-export async function runPrivacy(deps: PrivacyDeps): Promise<number> {
+// Runs the oldest queued request (B90, B94), of one kind when told which. Returns how many it ran.
+export async function runPrivacy(deps: PrivacyDeps, kind?: Request["kind"]): Promise<number> {
   const [job] = await asSystem(deps.db, (tx) =>
     tx
       .update(privacyRequests)
@@ -67,7 +70,7 @@ export async function runPrivacy(deps: PrivacyDeps): Promise<number> {
       .where(
         eq(
           privacyRequests.id,
-          sql`(select id from privacy_requests where status = 'queued' or (status = 'running' and updated_at < now() - interval '15 minutes') order by created_at limit 1 for update skip locked)`,
+          sql`(select id from privacy_requests where (status = 'queued' or (status = 'running' and updated_at < now() - interval '15 minutes')) and kind = coalesce(${kind ?? null}, kind) order by created_at limit 1 for update skip locked)`,
         ),
       )
       .returning(),
@@ -401,6 +404,7 @@ export async function pollErasures(deps: PrivacyDeps): Promise<number> {
               fetch: deps.fetch ?? fetch,
               ...(deps.socket && { socket: deps.socket }),
               now: deps.now,
+              signal: AbortSignal.timeout(VENDOR_TIMEOUT_MS),
             })),
           });
         } catch (err) {
@@ -408,8 +412,13 @@ export async function pollErasures(deps: PrivacyDeps): Promise<number> {
         }
         continue;
       }
-      // Confirmed once no list of the destination holds the person's hashes.
-      if (d.status === "requested" && module?.audience && report.profiles?.length) {
+      // Confirmed once no list of the destination holds the person's hashes, which is at once for someone nobody knew.
+      if (
+        d.status === "requested" &&
+        module?.audience &&
+        report.profiles &&
+        (report.profiles.length || !module.erase)
+      ) {
         const [held] = await asSystem(deps.db, (tx) =>
           tx
             .select({ n: sql<number>`count(*)::int` })
@@ -453,6 +462,8 @@ export async function pollErasures(deps: PrivacyDeps): Promise<number> {
         destinations.push(d);
       }
     }
+    // Its time says when something last came of it, which the reports go by too.
+    if (JSON.stringify(destinations) === JSON.stringify(report.destinations)) continue;
     await asSystem(deps.db, (tx) =>
       tx
         .update(privacyRequests)
@@ -526,7 +537,7 @@ async function exportPerson(deps: PrivacyDeps, job: Request) {
     };
   });
   const { ids, ...rest } = held;
-  const file = { ...rest, events: await rawEvents(deps, ws, ids) };
+  const file = { ...rest, events: await rawEvents(deps, job, ids) };
   return {
     file,
     report: {
@@ -539,31 +550,47 @@ async function exportPerson(deps: PrivacyDeps, job: Request) {
 }
 
 // Every raw log line anchored on one of the person's identifiers: by hash from step 9, by value before.
-async function rawEvents(deps: PrivacyDeps, ws: string, ids: Id[]): Promise<Record<string, unknown>[]> {
-  if (!deps.s3 || !deps.bucket) throw new Error("an export reads the raw log, which needs S3");
+async function rawEvents(deps: PrivacyDeps, job: Request, ids: Id[]): Promise<Record<string, unknown>[]> {
+  const { s3, bucket } = deps;
+  if (!s3 || !bucket) throw new Error("an export reads the raw log, which needs S3");
+  const ws = job.workspaceId;
   const anchors = new Set(ids.flatMap((i) => [`${i.type}\n${idHash(i.type, i.value)}`, `${i.type}\n${i.value}`]));
   const out: Record<string, unknown>[] = [];
   let token: string | undefined;
   do {
-    const list = await deps.s3.send(
+    const list = await s3.send(
       new ListObjectsV2Command({
-        Bucket: deps.bucket,
+        Bucket: bucket,
         Prefix: `raw/ws=${ws}/`,
         ...(token ? { ContinuationToken: token } : {}),
       }),
     );
-    for (const o of list.Contents ?? []) {
-      const obj = await deps.s3.send(new GetObjectCommand({ Bucket: deps.bucket, Key: o.Key! }));
-      const lines = gunzipSync(Buffer.from(await obj.Body!.transformToByteArray()))
-        .toString("utf8")
-        .split("\n")
-        .filter(Boolean)
-        .map((l) => JSON.parse(l) as RawLogLine)
-        .filter((l) => anchors.has(`${l.anchor.type}\n${l.anchor.value}`));
-      if (!lines.length) continue;
-      for (const { line, event } of await inWorkspace(deps.db, ws, (tx) => openLines(tx, ws, lines)))
+    const keys = (list.Contents ?? []).map((o) => o.Key!);
+    const theirs: RawLogLine[][] = keys.map(() => []);
+    await allOf(
+      [...keys.entries()],
+      async ([i, key]) => {
+        const obj = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key })).catch((err: Error) => {
+          // Older than the raw log is kept, and gone since it was listed (B95).
+          if (err.name !== "NoSuchKey") throw err;
+        });
+        if (!obj) return;
+        theirs[i] = gunzipSync(Buffer.from(await obj.Body!.transformToByteArray()))
+          .toString("utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((l) => JSON.parse(l) as RawLogLine)
+          .filter((l) => anchors.has(`${l.anchor.type}\n${l.anchor.value}`));
+      },
+      AT_ONCE,
+    );
+    const lines = theirs.flat();
+    await inWorkspace(deps.db, ws, async (tx) => {
+      for (const { line, event } of await openLines(tx, ws, lines))
         out.push({ ...event, messageId: line.id, receivedAt: line.rcv });
-    }
+      // Still at it, so no other worker starts it over.
+      await tx.update(privacyRequests).set({ updatedAt: deps.now() }).where(eq(privacyRequests.id, job.id));
+    });
     token = list.IsTruncated ? list.NextContinuationToken : undefined;
   } while (token);
   return out;

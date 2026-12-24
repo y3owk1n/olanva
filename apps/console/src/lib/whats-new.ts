@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "Erasures finish",
+    says: "Erasing someone Olanva had never seen stayed on Requested for good when you have ad audiences. It says Confirmed within the hour now, and no erasure waits while someone's data is exported.",
+    to: "privacy",
+  },
+  {
+    on: "2026-12-24",
     title: "Sending again picks up where it stopped",
     says: "If Olanva restarted while it sent events again, the rest never went and History said it was running for good. It goes on now, sends nothing twice and shows how far it is.",
     to: "history",
