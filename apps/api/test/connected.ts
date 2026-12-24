@@ -162,12 +162,12 @@ export function fakeHubspot() {
   return { contacts, deals, links, fails, starts, upserts, fetch, calls: () => calls };
 }
 
-export async function hubspotSource(settings: object = {}) {
+export async function hubspotSource(settings: object = {}, accessToken = "pat-1") {
   const w = await h.workspace({ mia: { role: "owner" } });
   const mia = w.users.mia!;
-  expect(
-    (await mia.put(`${w.path}/connections/hubspot`, { module: "hubspot", secrets: { accessToken: "pat-1" } })).status,
-  ).toBe(200);
+  expect((await mia.put(`${w.path}/connections/hubspot`, { module: "hubspot", secrets: { accessToken } })).status).toBe(
+    200,
+  );
   const made = await mia.post(`${w.path}/sources`, {
     name: "crm",
     type: "connector",

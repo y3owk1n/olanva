@@ -30,43 +30,101 @@ type Source = typeof sources.$inferSelect;
 type Pull = Extract<SourceModule<any>, { kind: "pull" }>;
 type Costs = Extract<SourceModule<any>, { kind: "costs" }>;
 
-// D27: pulls what changed in each pull source since its cursor. Returns how many sources ran.
-export async function pullSources(deps: PullDeps): Promise<number> {
-  const now = deps.now();
+// How many are read at once.
+const LANES = 8;
+
+type Due = { source: Source; module: Pull | Costs };
+const everyOf = (module: Pull | Costs) => (module.kind === "costs" ? COSTS_EVERY : EVERY);
+
+// Those whose time has come, the one that waited longest first.
+async function due(deps: PullDeps): Promise<Due[]> {
+  const now = deps.now().getTime();
   const all = await asSystem(deps.db, (tx) =>
     tx
-      .select()
+      .select({ source: sources, ran: sourceState.lastRunAt, until: sourceState.runningUntil })
       .from(sources)
-      .where(and(eq(sources.type, "connector"), isNull(sources.removedAt), isNull(sources.pausedAt))),
+      .leftJoin(sourceState, eq(sourceState.sourceId, sources.id))
+      .where(and(eq(sources.type, "connector"), isNull(sources.removedAt), isNull(sources.pausedAt)))
+      .orderBy(sql`${sourceState.lastRunAt} nulls first`),
   );
-  let ran = 0;
-  for (const source of all) {
+  return all.flatMap(({ source, ran, until }) => {
     const module = connectors[source.module ?? ""];
-    if (module?.kind !== "pull" && module?.kind !== "costs") continue;
-    const every = module.kind === "costs" ? COSTS_EVERY : EVERY;
-    const [claimed] = await asSystem(deps.db, async (tx) => {
-      await tx
-        .insert(sourceState)
-        .values({ sourceId: source.id, workspaceId: source.workspaceId })
-        .onConflictDoNothing();
-      return tx
-        .update(sourceState)
-        .set({ lastRunAt: now, runningUntil: new Date(now.getTime() + LEASE) })
-        .where(
-          and(
-            eq(sourceState.sourceId, source.id),
-            or(isNull(sourceState.runningUntil), lt(sourceState.runningUntil, now)),
-            or(isNull(sourceState.lastRunAt), lt(sourceState.lastRunAt, new Date(now.getTime() - every))),
-          ),
-        )
-        .returning();
-    });
-    if (!claimed) continue;
-    ran++;
-    if (module.kind === "costs") await readCosts(deps, source, module, claimed.lastOkAt);
-    else await run(deps, source, module, claimed.cursor);
-  }
+    if (module?.kind !== "pull" && module?.kind !== "costs") return [];
+    if ((until && until.getTime() >= now) || (ran && ran.getTime() >= now - everyOf(module))) return [];
+    return [{ source, module }];
+  });
+}
+
+// D27: pulls what changed in each pull source since its cursor. Returns how many sources ran.
+export async function pullSources(deps: PullDeps): Promise<number> {
+  const left = await due(deps);
+  let ran = 0;
+  const lane = async () => {
+    for (let d = left.shift(); d; d = left.shift()) if (await pull(deps, d)) ran++;
+  };
+  await Promise.all(Array.from({ length: LANES }, lane));
   return ran;
+}
+
+// The same without end. A first read can take many minutes, and holds up no other (B400).
+export function startPulls(deps: PullDeps, intervalMs = 5_000): { stop: () => Promise<void> } {
+  const busy = new Map<string, Promise<unknown>>();
+  let stopped = false;
+  let timer: NodeJS.Timeout | undefined;
+  const say = (err: unknown) =>
+    void process.stderr.write(
+      `source pull failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`,
+    );
+  const look = async () => {
+    try {
+      for (const d of busy.size < LANES ? await due(deps) : []) {
+        if (stopped || busy.size >= LANES) break;
+        const { id } = d.source;
+        if (!busy.has(id))
+          busy.set(
+            id,
+            pull(deps, d)
+              .catch(say)
+              .finally(() => busy.delete(id)),
+          );
+      }
+    } catch (err) {
+      say(err);
+    }
+    if (!stopped) timer = setTimeout(() => (looking = look()), intervalMs);
+  };
+  let looking = look();
+  return {
+    stop: async () => {
+      stopped = true;
+      clearTimeout(timer);
+      await looking;
+      await Promise.all(busy.values());
+    },
+  };
+}
+
+// Whether it was this worker's to read.
+async function pull(deps: PullDeps, { source, module }: Due): Promise<boolean> {
+  const now = deps.now();
+  const [claimed] = await asSystem(deps.db, async (tx) => {
+    await tx.insert(sourceState).values({ sourceId: source.id, workspaceId: source.workspaceId }).onConflictDoNothing();
+    return tx
+      .update(sourceState)
+      .set({ lastRunAt: now, runningUntil: new Date(now.getTime() + LEASE) })
+      .where(
+        and(
+          eq(sourceState.sourceId, source.id),
+          or(isNull(sourceState.runningUntil), lt(sourceState.runningUntil, now)),
+          or(isNull(sourceState.lastRunAt), lt(sourceState.lastRunAt, new Date(now.getTime() - everyOf(module)))),
+        ),
+      )
+      .returning();
+  });
+  if (!claimed) return false;
+  if (module.kind === "costs") await readCosts(deps, source, module, claimed.lastOkAt);
+  else await run(deps, source, module, claimed.cursor);
+  return true;
 }
 
 // The line for what campaigns the platform no longer lists cost.
@@ -246,7 +304,14 @@ async function run(deps: PullDeps, source: Source, module: Pull, cursor: unknown
         async (tx, invalid, fresh) => {
           await tx
             .update(sourceState)
-            .set({ cursor: page.cursor as object, lastOkAt: now, lastError: null, lastErrorAt: null })
+            .set({
+              cursor: page.cursor as object,
+              lastOkAt: now,
+              lastError: null,
+              lastErrorAt: null,
+              // Held for as long as pages come, so nobody else starts on it.
+              runningUntil: new Date(deps.now().getTime() + LEASE),
+            })
             .where(state);
           for (const [record, consent] of seen) {
             await tx

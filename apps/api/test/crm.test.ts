@@ -3,7 +3,7 @@ import { asSystem } from "@olanva/db";
 import { deriveEventId } from "@olanva/ids";
 import { createIngest } from "@olanva/ingest";
 import { seedSource } from "@olanva/testkit";
-import { checkAlerts, pullSources } from "@olanva/worker";
+import { checkAlerts, pullSources, startPulls } from "@olanva/worker";
 import { sql } from "drizzle-orm";
 import { expect, test } from "vitest";
 import {
@@ -955,4 +955,42 @@ test("B221 a Pipedrive pull makes an identify per changed person and one Deal Wo
   setClock(new Date(t0 + 12 * 60_000));
   await pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch });
   expect(asked.slice(-3)).toEqual([`/api/v2/persons ${at(1)}`, `/api/v2/deals ${at(3)}`, "/api/v2/persons ids=8"]);
+});
+
+test("B400 an app that takes its time holds up nobody else's, and is read by one at a time", async () => {
+  setClock(new Date());
+  const slow = await hubspotSource({ deals: false });
+  const quick = await hubspotSource({ deals: false }, "pat-2");
+  const hs = fakeHubspot();
+  const at = new Date(clock.getTime() + 60_000).toISOString();
+  hs.contacts.push({ id: "c1", properties: { email: "ann@shop.example", createdate: at, lastmodifieddate: at } });
+  setClock(new Date(clock.getTime() + 3 * 60_000));
+  let asked = 0;
+  let answer!: () => void;
+  const wait = new Promise<void>((r) => (answer = r));
+  const pulls = startPulls(
+    {
+      db: h.t.db,
+      now: () => clock,
+      secretKey: h.secretKey,
+      fetch: (async (url: string, init: RequestInit) => {
+        if (new Headers(init.headers).get("authorization")?.endsWith("pat-1")) {
+          asked++;
+          await wait;
+        }
+        return hs.fetch(url, init);
+      }) as typeof fetch,
+    },
+    50,
+  );
+  await expect.poll(async () => (await quick.ids()).length, { timeout: 5_000 }).toBe(1);
+  // Its time comes again, while the slow one is still on its first.
+  setClock(new Date(clock.getTime() + 6 * 60_000));
+  hs.contacts[0]!.properties = { ...hs.contacts[0]!.properties, lastmodifieddate: clock.toISOString() };
+  await expect.poll(async () => (await quick.ids()).length, { timeout: 5_000 }).toBe(2);
+  expect(asked).toBe(1);
+  expect(await slow.ids()).toHaveLength(0);
+  answer();
+  await expect.poll(async () => (await slow.ids()).length, { timeout: 5_000 }).toBeGreaterThan(0);
+  await pulls.stop();
 });

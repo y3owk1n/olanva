@@ -10,7 +10,7 @@ export { runReplay, type ReplayDeps } from "./routing/replay.js";
 export { eventKey, routeBatch } from "./routing/router.js";
 export type { RouterDeps } from "./routing/shapes.js";
 export { VersionCache } from "./routing/versions.js";
-export { pullSources, type PullDeps } from "./sources.js";
+export { pullSources, startPulls, type PullDeps } from "./sources.js";
 export { expireExports, pollErasures, runPrivacy, type PrivacyDeps } from "./privacy.js";
 export { openLines } from "./rawlog.js";
 export { runWarehouses, type WarehouseDeps } from "./warehouse.js";

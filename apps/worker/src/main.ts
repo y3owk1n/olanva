@@ -22,7 +22,7 @@ import {
 import { every } from "./loop.js";
 import { pruneBlockedHosts, pruneEvents, pruneIngestDedup, pruneRollups } from "./maintenance.js";
 import { expireExports, pollErasures, runPrivacy } from "./privacy.js";
-import { pullSources } from "./sources.js";
+import { startPulls } from "./sources.js";
 import { pruneRawLog, startRawLogWriter } from "./rawlog.js";
 import { systemClock } from "./routing/clock.js";
 import { startDelivery } from "./routing/deliver.js";
@@ -109,11 +109,7 @@ const loops = [
   every("audiences", 60_000, () => evaluateAudiences(deps)),
   every("audience syncs", 60_000, () => syncAudiences(deps)),
   every("trait queries", 60_000, () => runTraitQueries(deps)),
-  every(
-    "source pulls",
-    60_000,
-    async () => void (await pullSources({ db, now: systemClock, secretKey: key, fetch: out.fetch })),
-  ),
+  startPulls({ db, now: systemClock, secretKey: key, fetch: out.fetch }),
 ];
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
