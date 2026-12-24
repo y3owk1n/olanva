@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "An upload that stops says so",
+    says: "A sales file cut off partway, such as by a restart, brought in some sales and left no trace of it. It now shows under Brought in before with how far it got, and uploading it again adds the rest without counting any twice.",
+    to: "offline",
+  },
+  {
+    on: "2026-12-24",
     title: "Companies counts every customer",
     says: "With more than 200 companies, Leads, Qualified and Customers counted and showed only those among the 200 here most lately. A customer from a while ago looked missing. Each one counts and shows them all now.",
     to: "companies",

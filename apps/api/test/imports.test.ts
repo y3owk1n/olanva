@@ -406,3 +406,46 @@ test("B45 B264 a file's local phone numbers are matched in its source's country 
   expect((await mia.patch(`${path}/sources/${id}`, { country: "MY" })).status).toBe(200);
   expect((await mia.post(`${path}/imports/preview`, local)).body.match.known).toBe(1);
 });
+
+test("B188 an import cut off partway says how far it got, and the file again brings in the rest without counting any twice", async () => {
+  const { ws, path, users } = await h.workspace({ mia: { role: "owner" } });
+  const mia = users.mia!;
+  const file = {
+    csv: `Order,Email,Amount\n${Array.from({ length: 700 }, (_, i) => `R-${i},r${i}@shop.example,10`).join("\n")}\nR-x,not-an-email,10\n`,
+    file: "till.csv",
+    spec: {
+      type: "track",
+      event: "Order Completed",
+      offline: "store",
+      currency: "USD",
+      columns: { Order: "id", Email: "email", Amount: "amount" },
+      basis: { kind: "consent_elsewhere", purposes: ["marketing"] },
+    },
+    confirmed: true,
+  };
+  const files = async () => (await mia.get(`${path}/offline`)).body.files;
+  const asOwner = (change: string) =>
+    h.t.db.transaction(async (tx) => {
+      await tx.execute(sql`set local role none`);
+      await tx.execute(sql.raw(change));
+    });
+  // The database refuses one past the first 500 rows.
+  await asOwner(
+    "alter table ingest_queue add constraint gone check (body->'properties'->>'order_id' is distinct from 'R-600')",
+  );
+  expect((await mia.post(`${path}/imports`, file)).status).toBe(500);
+  // It could still be going, for a while.
+  expect(await files()).toMatchObject([{ file: "till.csv", rows: 701, imported: 500, skipped: 1, stopped: false }]);
+  await asSystem(h.t.db, (tx) =>
+    tx.execute(sql`update imports set created_at = created_at - interval '1 hour' where workspace_id = ${ws}`),
+  );
+  expect(await files()).toMatchObject([{ imported: 500, stopped: true }]);
+  await asOwner("alter table ingest_queue drop constraint gone");
+
+  expect((await mia.post(`${path}/imports`, file)).body).toMatchObject({ imported: 700, skipped: 1 });
+  expect(await files()).toMatchObject([
+    { imported: 700, stopped: false },
+    { imported: 500, stopped: false },
+  ]);
+  expect(await queued(ws)).toBe(700);
+});

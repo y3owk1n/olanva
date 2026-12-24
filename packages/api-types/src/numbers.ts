@@ -260,6 +260,9 @@ export type Offline = {
     file: string | null;
     event: string | null;
     actor: string;
+    rows: number;
+    // Cut off partway, and not brought in whole since.
+    stopped: boolean;
     imported: number;
     skipped: number;
     createdAt: string;

@@ -83,9 +83,15 @@ export function OfflinePage() {
                       <span className="block text-sm text-muted-foreground">
                         {ago(f.createdAt)}, by {f.actor}
                       </span>
+                      {f.stopped && (
+                        <span className="block text-sm text-caution">
+                          It stopped before the end. Upload it again for the rest, and none counts twice.
+                        </span>
+                      )}
                     </p>
                     <p className="text-sm">
                       {plural(f.imported, f.event === "Order Refunded" ? "refund" : "sale")}
+                      {f.stopped && ` of ${count(f.rows)}`}
                       {f.skipped > 0 && <span className="text-caution">, {count(f.skipped)} left out</span>}
                     </p>
                   </li>

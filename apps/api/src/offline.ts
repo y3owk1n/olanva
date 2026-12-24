@@ -165,6 +165,10 @@ export function offlineRoutes(deps: ApiDeps) {
               rows: imports.rows,
               imported: imports.imported,
               skipped: imports.skipped,
+              // One still going is given a while.
+              // Each table is named, as a bare column inside would be the later one's own.
+              stopped: sql<boolean>`imports.imported + imports.skipped < imports.rows and imports.created_at < ${new Date(deps.now().getTime() - 10 * 60_000).toISOString()}::timestamptz
+                and not exists (select 1 from imports l where l.workspace_id = ${ws} and l.source_id = imports.source_id and l.file is not distinct from imports.file and l.created_at > imports.created_at and l.imported + l.skipped >= l.rows)`,
               createdAt: imports.createdAt,
             })
             .from(imports)

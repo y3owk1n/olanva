@@ -189,34 +189,49 @@ export function importRoutes(deps: ApiDeps) {
     });
     const queue = connectorQueue(deps.db, { now: deps.now });
     const ok = rows.filter((r) => !r.blocked);
-    let invalid = 0;
-    for (let i = 0; i < ok.length; i += CHUNK) {
-      await queue(
-        source,
-        ok.slice(i, i + CHUNK).map((r) => r.event!),
-        async (_tx, n) => void (invalid += n),
-      );
-    }
-    const skipped = rows.length - ok.length + invalid;
-    await c.get("ws")(async (tx) => {
-      await tx.insert(imports).values({
-        workspaceId: m.workspaceId,
-        sourceId: source.id,
-        actor: c.get("actor").email,
-        file: b.file ?? null,
-        spec: b.spec,
-        rows: rows.length,
-        imported: rows.length - skipped,
-        skipped,
-        createdAt: deps.now(),
-      });
+    let skipped = rows.length - ok.length;
+    // Written down first and counted as it goes, so one cut off partway says how far it got.
+    const id = await c.get("ws")(async (tx) => {
+      const [made] = await tx
+        .insert(imports)
+        .values({
+          workspaceId: m.workspaceId,
+          sourceId: source.id,
+          actor: c.get("actor").email,
+          file: b.file ?? null,
+          spec: b.spec,
+          rows: rows.length,
+          imported: 0,
+          skipped,
+          createdAt: deps.now(),
+        })
+        .returning({ id: imports.id });
       await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "import.run", b.spec.source, {
         file: b.file,
         rows: rows.length,
         skipped,
         basis: b.spec.basis ?? null,
       });
+      return made!.id;
     });
+    let invalid = 0;
+    for (let i = 0; i < ok.length; i += CHUNK) {
+      const part = ok.slice(i, i + CHUNK);
+      let bad = 0;
+      await queue(
+        source,
+        part.map((r) => r.event!),
+        async (tx, n) => {
+          bad = n;
+          await tx
+            .update(imports)
+            .set({ imported: sql`${imports.imported} + ${part.length - n}`, skipped: sql`${imports.skipped} + ${n}` })
+            .where(and(eq(imports.workspaceId, m.workspaceId), eq(imports.id, id)));
+        },
+      );
+      invalid += bad;
+    }
+    skipped += invalid;
     return c.json(
       answer<ImportDone>({
         imported: rows.length - skipped,
