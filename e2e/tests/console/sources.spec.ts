@@ -478,7 +478,7 @@ test("B276 an owner sees visits turned away from a new address, and adds it from
     .filter({ hasText: "aren't counted" });
   await expect(item).toContainText(moved.host);
   await item.getByRole("link", { name: "Add it" }).click();
-  await page.getByRole("button", { name: `Add ${moved.host}` }).click();
+  await page.getByRole("button", { name: `Add it, ${moved.host}` }).click();
   await expect(page.getByText(`Visits to ${moved.host} count from now on`)).toBeVisible();
   const list = page.getByRole("list", { name: "Addresses" });
   await expect(list.getByRole("listitem")).toHaveCount(2);
