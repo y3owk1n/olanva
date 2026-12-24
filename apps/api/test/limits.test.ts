@@ -1,4 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { catalogue } from "@olanva/catalogue";
+import { createIngest } from "@olanva/ingest";
+import { seedSource } from "@olanva/testkit";
+import { routeBatch, VersionCache } from "@olanva/worker";
 import { harness, ORIGIN } from "./harness.js";
 
 let h: Awaited<ReturnType<typeof harness>>;
@@ -53,7 +57,7 @@ test("B394 a request that brings too much is refused, before it is read when nob
 });
 
 test("B395 an id, day or name that can't be one is answered in words, not as a fault of the server", async () => {
-  const { path, users } = await h.workspace();
+  const { ws, path, users } = await h.workspace();
   const me = users["owner"]!;
   for (const r of [
     await me.get(`${path}/replays/x`),
@@ -66,4 +70,19 @@ test("B395 an id, day or name that can't be one is answered in words, not as a f
     expect(r.status).toBe(400);
     expect(r.body.error.message).toContain("can't be read");
   }
+  // A page of events is one, whatever is asked for.
+  const web = await seedSource(h.t.db, "server", [], ws, "web");
+  const ingest = createIngest(h.t.db);
+  await ingest.request("/v1/batch", {
+    method: "POST",
+    headers: { authorization: `Basic ${btoa(`${web.writeKey}:${web.secret}`)}` },
+    body: JSON.stringify({
+      batch: [1, 2, 3].map((n) => ({ type: "track", event: "E", messageId: `${n}`, userId: "u" })),
+    }),
+  });
+  const versions = new VersionCache(h.t.db);
+  await versions.refresh();
+  while ((await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date() })) > 0);
+  expect((await me.get(`${path}/events`)).body.events).toHaveLength(3);
+  expect((await me.get(`${path}/events?limit=-1`)).body.events).toHaveLength(1);
 });

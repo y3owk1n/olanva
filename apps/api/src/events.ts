@@ -33,7 +33,7 @@ export function eventRoutes(deps: ApiDeps) {
   w.get("/events", async (c) => {
     const ws = c.get("member").workspaceId;
     const q = c.req.query();
-    const limit = Math.min(Number(q["limit"] ?? 50) || 50, 500);
+    const limit = Math.max(1, Math.min(Math.floor(Number(q["limit"] ?? 50)) || 50, 500));
     const before = Number(q["before"]);
     const rows = await c.get("ws")((tx) =>
       tx
