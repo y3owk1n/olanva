@@ -6,7 +6,8 @@ services:
     image: postgres:18
     # Never waits for the disk, as every test makes and drops a database. If the machine loses power it may have to
     # be made again: docker compose down -v
-    command: postgres -cfsync=off -cfull_page_writes=off
+    # jit is off as in deploy/compose.yaml. It spent half a second getting ready for queries that take 1 ms.
+    command: postgres -cfsync=off -cfull_page_writes=off -cjit=off
     environment:
       POSTGRES_USER: olanva
       POSTGRES_PASSWORD: olanva
