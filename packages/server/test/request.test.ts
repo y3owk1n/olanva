@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { encodeOlConsent, encodeOlId } from "@olanva/cookies";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createOlanva } from "../src/index.js";
@@ -130,4 +132,31 @@ test("B396 events in any script go in requests the collector takes, however many
   expect(failed).toEqual([]);
   const got = new Set((await c.queued()).map((q) => q["messageId"]));
   expect(ids.filter((id) => !got.has(id))).toEqual([]);
+});
+
+test("B401 a collector that never answers is asked again", async () => {
+  // The first request hears nothing back.
+  const got: string[][] = [];
+  const slow = createServer((req, res) => {
+    let body = "";
+    req.on("data", (part) => (body += part));
+    req.on("end", () => {
+      got.push(JSON.parse(body).batch.map((e: { messageId: string }) => e.messageId));
+      if (got.length > 1) res.end("{}");
+    });
+  }).listen(0, "127.0.0.1");
+  await new Promise((r) => slow.once("listening", r));
+  const failed: unknown[] = [];
+  const ol = createOlanva({
+    endpoint: `http://127.0.0.1:${(slow.address() as AddressInfo).port}`,
+    writeKey: "wk",
+    timeout: 200,
+    onError: (err) => failed.push(err.message),
+  });
+  const id = ol.track("Order Completed", {}, { userId: "u1" });
+  await ol.flush();
+  slow.closeAllConnections();
+  slow.close();
+  expect(failed).toEqual([]);
+  expect(got).toEqual([[id], [id]]);
 });

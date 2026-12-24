@@ -703,6 +703,8 @@ payload a destination module produces. The tag is the build order step in
 - B291 [5] Each Olanva gives out the plugin kit it runs, at `/plugin-kit.tgz`.
 - B388 [2] Each Olanva gives out its server library at `/server.tgz`, with its types, to install as a package.
   It has the version of the Olanva it came from, and says so on what it sends.
+- B401 [2] The server library waits 10 seconds for an answer, or as long as `timeout` says, then sends the
+  same events again. One the collector had already taken counts once.
 - B235 [12] Installing, upgrading, turning off or removing a plugin, or
   changing what it is allowed, takes effect in the api, ingest and worker within a minute,
   with no restart. Until a process has it, the tools page says it is

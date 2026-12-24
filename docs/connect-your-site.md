@@ -310,7 +310,8 @@ olanva
 await olanva.flush();
 ```
 
-It sends in batches by itself. `flush` sends what is left, before a serverless function ends.
+It sends in batches by itself. `flush` sends what is left, before a serverless function ends. Each request has 10 seconds, or
+as many milliseconds as `timeout` says, and is tried again up to `maxRetries` times, which is 5.
 
 ## Check it
 

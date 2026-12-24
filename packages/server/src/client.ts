@@ -15,6 +15,8 @@ export type OlanvaOptions = {
   flushAt?: number;
   flushInterval?: number;
   maxRetries?: number;
+  // How long one request may take, in ms, before it is tried again.
+  timeout?: number;
   onError?: (err: Error, events: unknown[]) => void;
 };
 
@@ -81,6 +83,7 @@ export function createOlanva(opts: OlanvaOptions) {
   const flushAt = opts.flushAt ?? 20;
   const interval = opts.flushInterval ?? 1000;
   const maxRetries = opts.maxRetries ?? 5;
+  const timeout = opts.timeout ?? 10_000;
   const url = `${opts.endpoint.replace(/\/$/, "")}/v1/batch`;
   const auth = `Basic ${btoa(`${opts.writeKey}:${opts.secret ?? ""}`)}`;
   let queue: Out[] = [];
@@ -101,9 +104,10 @@ export function createOlanva(opts: OlanvaOptions) {
           method: "POST",
           headers: { "content-type": "application/json", authorization: auth },
           body: JSON.stringify({ batch, sentAt: new Date().toISOString() }),
+          signal: AbortSignal.timeout(timeout),
         });
       } catch {
-        // network error, retried
+        // A network error or no answer in time, retried. One that got there after all counts once, by its id.
       }
       if (res?.ok) return;
       if (res?.status === 400) {
