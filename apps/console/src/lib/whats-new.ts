@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "Local phone numbers are known when events go again",
+    says: "Someone known only by a phone number with no country code, such as from a form, was left out when you sent events again and from your warehouse, even when they had agreed. They are in both from now on.",
+    to: "history",
+  },
+  {
+    on: "2026-12-24",
     title: "Offline sales opens fast",
     says: "With many visitors and many sales in a shop or over the phone, the page could take ten seconds or more. It opens in about one now.",
     to: "offline",

@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
 import { catalogue } from "@olanva/catalogue";
-import { asSystem, replays } from "@olanva/db";
+import { asSystem, replays, sources } from "@olanva/db";
 import { createIngest } from "@olanva/ingest";
+import { connectorQueue } from "@olanva/intake";
 import { fakeVendor, freshBucket, seedSource, testS3, type FakeVendor } from "@olanva/testkit";
 import { deliverDue, flushRawLog, routeBatch, runReplay, VersionCache } from "@olanva/worker";
 import { harness } from "./harness.js";
@@ -165,5 +166,64 @@ test("B36 a replay cut short by a restart goes on from where it was, and sends n
   expect(await look()).toMatchObject({
     status: "failed",
     report: { error: expect.stringContaining("Send them again") },
+  });
+});
+
+test("B36 B45 a replay knows someone by the phone number their source's country completes, and what they agreed to", async () => {
+  const { path, users } = await h.workspace({ mia: { role: "owner" } });
+  const mia = users.mia!;
+  await mia.put(`${path}/connections/forms`, { module: "signed-webhook", secrets: { signingSecret: "whsec-forms" } });
+  const made = await mia.post(`${path}/sources`, {
+    name: "forms",
+    type: "connector",
+    module: "signed-webhook",
+    connection: "forms",
+    settings: { header: "x", event: "Lead Created", id: "id" },
+  });
+  expect(made.status).toBe(201);
+  expect((await mia.patch(`${path}/sources/${made.body.source.id}`, { country: "MY" })).status).toBe(200);
+  await mia.put(`${path}/draft`, {
+    config: {
+      v: 1,
+      destinations: { hook: { module: "webhook", settings: { url: vendor.url }, purposes: ["analytics"] } },
+    },
+  });
+  await mia.post(`${path}/publish`);
+  const [source] = await asSystem(h.t.db, (tx) => tx.select().from(sources).where(eq(sources.id, made.body.source.id)));
+  const s3 = testS3();
+  const bucket = await freshBucket(s3);
+  const versions = new VersionCache(h.t.db);
+  await versions.refresh();
+  const deps = { db: h.t.db, versions, catalogue, now: () => new Date(), secretKey: h.secretKey, s3, bucket };
+  const at = new Date().toISOString();
+  const phone = "012-345 6789";
+  await connectorQueue(h.t.db)(
+    source!,
+    [
+      {
+        type: "identify",
+        dedupKey: "i1",
+        timestamp: at,
+        traits: { phone },
+        consent: [{ purpose: "analytics", granted: true, at }],
+      },
+      { type: "track", event: "Lead Created", dedupKey: "l1", timestamp: at, context: { traits: { phone } } },
+    ],
+    async () => undefined,
+  );
+  await flushRawLog({ db: h.t.db, s3, bucket, instance: "test" });
+  while ((await routeBatch(deps)) > 0);
+  while ((await deliverDue(deps)) > 0);
+  const { body } = await mia.post(`${path}/replays`, {
+    destinations: ["hook"],
+    mode: "range",
+    from: new Date(Date.parse(at) - 60_000).toISOString(),
+    to: new Date(Date.parse(at) + 60_000).toISOString(),
+    force: true,
+  });
+  await runReplay(deps);
+  expect((await mia.get(`${path}/replays/${body.replay.id}`)).body.replay.report).toMatchObject({
+    resent: 2,
+    noConsent: 0,
   });
 });

@@ -1,7 +1,8 @@
 import { noBrowserConsent, profileOf, profilePurposes } from "@olanva/people";
 import { check, identifiersOf, identityRules, type Config } from "@olanva/config";
-import { idHash, suppressed, type Tx } from "@olanva/db";
+import { idHash, sources, suppressed, type Tx } from "@olanva/db";
 import type { RawLogLine } from "@olanva/spec";
+import { inArray } from "drizzle-orm";
 import { openLines } from "../rawlog.js";
 
 export type Gated =
@@ -13,8 +14,19 @@ export type Gated =
 export async function gate(tx: Tx, ws: string, config: Config, lines: RawLogLine[]): Promise<Gated[]> {
   const opened = await openLines(tx, ws, lines);
   const rules = identityRules(config);
+  // Where a phone number with no country is from, as when it came (B45). A removed source's too.
+  const from = lines.length
+    ? await tx
+        .select({ id: sources.id, country: sources.country })
+        .from(sources)
+        .where(inArray(sources.id, [...new Set(lines.map((l) => l.src))]))
+    : [];
+  const countries = new Map(from.map((s) => [s.id, s.country ?? undefined]));
   const ids = new Map(
-    opened.map((o) => [o.line.id, identifiersOf(o.event, rules, undefined).map((i) => idHash(i.type, i.value))]),
+    opened.map((o) => [
+      o.line.id,
+      identifiersOf(o.event, rules, countries.get(o.line.src)).map((i) => idHash(i.type, i.value)),
+    ]),
   );
   const gone = await suppressed(tx, ws, [...ids.values()].flat());
   const out: Gated[] = [];
@@ -31,7 +43,7 @@ export async function gate(tx: Tx, ws: string, config: Config, lines: RawLogLine
       continue;
     }
     // B58: an event no browser collected goes by its profile's choices.
-    const profile = await profileOf(tx, ws, config, body, undefined);
+    const profile = await profileOf(tx, ws, config, body, countries.get(line.src));
     const purposes = noBrowserConsent(body)
       ? await profilePurposes(tx, ws, profile)
       : (body["context"].consent.purposes as string[]);
