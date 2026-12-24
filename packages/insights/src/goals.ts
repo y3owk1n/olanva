@@ -2,11 +2,10 @@ import { eq, sql } from "drizzle-orm";
 import { goals, type Tx } from "@olanva/db";
 import { gather } from "./facts.js";
 import { performance } from "./performance.js";
-import { windowOf } from "./window.js";
+import { dayOf, windowOf } from "./window.js";
 import { isCost, isMoney, MEASURES, sideOf, type Goal, type GoalState, type Measure } from "./words.js";
 
 const DAY = 86_400_000;
-const dayOf = (at: number, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(at));
 // The month it is there: its first day, today and how many days it has.
 export function monthOf(at: number, tz: string): { first: string; today: string; days: number } {
   const today = dayOf(at, tz);

@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "Fair when the clocks change",
+    says: "Performance, Health and the weekly summary count whole days in the weeks after the clocks change. An hour could be missed or counted twice before.",
+    to: "performance",
+  },
+  {
+    on: "2026-12-24",
     title: "Easier to read",
     says: "Faint words are darker, and screen readers say what each button and choice is for.",
   },

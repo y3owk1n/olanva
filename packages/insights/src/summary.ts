@@ -3,7 +3,7 @@ import { workspaces, type Tx } from "@olanva/db";
 import { goalsOf } from "./goals.js";
 import { journeys, usual } from "./journeys.js";
 import { performance } from "./performance.js";
-import { windowOf } from "./window.js";
+import { dayOf, daysBefore, windowOf } from "./window.js";
 import {
   goalLine,
   leak,
@@ -44,15 +44,15 @@ export async function summaryOf(
   at: { now: number; tz: string; publicUrl: string },
 ): Promise<Summary> {
   const [w] = await tx.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, ws));
-  // Up to the last moment of yesterday.
-  const today = await windowOf(tx, ws, { days: 7, tz: at.tz }, at.now);
-  const end = today.from + 6 * 86_400_000 - 1;
+  const today = dayOf(at.now, at.tz);
+  const between = { from: daysBefore(today, 7), to: daysBefore(today, 1) };
+  const { views } = await windowOf(tx, ws, { days: 7, tz: at.tz }, at.now);
   const base = `${at.publicUrl.replace(/\/$/, "")}/w/${ws}`;
   const sections: Section[] = [];
   const goals = await goalsOf(tx, ws, at.now);
   let period = "";
-  for (const side of today.views) {
-    const win = await windowOf(tx, ws, { days: 7, tz: at.tz, view: side }, end);
+  for (const side of views) {
+    const win = await windowOf(tx, ws, { days: 7, tz: at.tz, view: side, between }, at.now);
     const p = await performance(tx, win, "last");
     const day = (d: string) =>
       new Intl.DateTimeFormat("en", { day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00`));
@@ -60,13 +60,13 @@ export async function summaryOf(
     const [t, was] = [p.totals, p.previous];
     if (!t.orders && !t.visitors && !t.won) continue;
     const j = await journeys(tx, win, "last", await usual(tx, win));
-    const most = leak(side, j.reached, today.views.length > 1);
+    const most = leak(side, j.reached, views.length > 1);
     const best = p.channels.find((c) => c.channel !== "Not known" && c.channel !== "Direct" && (c.sales || c.orders));
     const top = p.products[0];
     const n = (x: number) => x.toLocaleString("en");
     sections.push({
       side,
-      title: today.views.length > 1 ? (side === "shop" ? "Online sales" : "Leads") : null,
+      title: views.length > 1 ? (side === "shop" ? "Online sales" : "Leads") : null,
       headline: whatChanged(p) ?? null,
       figures:
         side === "shop"
@@ -97,7 +97,7 @@ export async function summaryOf(
         ...(most ? [leakLine(side, j.steps, most)] : []),
       ],
       days: p.series.map((d) => ({ day: d.day, value: side === "shop" ? d.sales : d.orders })),
-      link: `${base}/performance?days=7${side === "leads" && today.views.length > 1 ? "&side=leads" : ""}`,
+      link: `${base}/performance?days=7${side === "leads" && views.length > 1 ? "&side=leads" : ""}`,
     });
   }
   return { workspace: w?.name ?? "", period, sections, link: `${base}/performance?days=7` };

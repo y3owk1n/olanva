@@ -1035,8 +1035,8 @@ payload a destination module produces. The tag is the build order step in
 
 - B246 [12] Performance shows sales, orders, visitors and the share of visitors
   who bought, by day in the viewer's time zone, for 7, 30 or 90 days. Each is
-  compared with the same time before, when events go back that far. An order
-  counts once however many copies arrived.
+  compared with the same time before, when events go back that far, by the days there even when the clocks
+  changed. An order counts once however many copies arrived.
 - B247 [12] Each sale belongs to the channel and campaign of the last visit
   before it that was not direct, within 30 days, or of the first visit when
   the marketer chooses. A sale with no visit behind it is shown as not known.

@@ -5,6 +5,7 @@ import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { type ApiDeps, type Env, answer } from "./context.js";
 import { published } from "./published.js";
+import { dayOf, daysBefore } from "@olanva/insights";
 import { timeZone } from "./insights.js";
 import { SKIP_WORDS, statusLabel } from "./status-words.js";
 
@@ -73,9 +74,7 @@ export function healthRoutes(deps: ApiDeps) {
         select destination, to_char(created_at at time zone ${tz}, 'YYYY-MM-DD') as day, status, count(*)::int as n from deliveries
         where workspace_id = ${ws} and created_at >= ${new Date(now.getTime() - windows["7d"]).toISOString()}::timestamptz group by 1, 2, 3`),
     );
-    const names = Array.from({ length: 7 }, (_, i) =>
-      new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(now.getTime() - (6 - i) * 86_400_000)),
-    );
+    const names = Array.from({ length: 7 }, (_, i) => daysBefore(dayOf(now.getTime(), tz), 6 - i));
     const days: Record<string, { day: string; sent: number; failed: number; skipped: number; waiting: number }[]> = {};
     for (const r of daily.rows) {
       const d = (days[r.destination] ??= names.map((day) => ({

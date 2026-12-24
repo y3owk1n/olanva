@@ -8,7 +8,7 @@ export { eachAd, type EachAd, type EachAds } from "./each-ad.js";
 export { journeys, usual } from "./journeys.js";
 export { performance } from "./performance.js";
 export { story } from "./story.js";
-export { FACTS, windowOf, type Fact, type Model, type Only, type Window } from "./window.js";
+export { dayOf, daysBefore, FACTS, windowOf, type Fact, type Model, type Only, type Window } from "./window.js";
 export * from "./goals.js";
 export { HEARD, heard, type Heard } from "./heard.js";
 export { falls, short, wasted, type News } from "./news.js";

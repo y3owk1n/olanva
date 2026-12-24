@@ -4,6 +4,13 @@ import { eq, sql } from "drizzle-orm";
 import { type Reporting, reportingCurrency } from "./currency.js";
 import { DAY, iso } from "./facts.js";
 
+// The day it is somewhere, and the day some days before one. A day there can have 23 or 25 hours, so days are
+// counted by the calendar and never by hours.
+export const dayOf = (at: number, tz: string) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(at));
+export const daysBefore = (day: string, n: number) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) - n * DAY).toISOString().slice(0, 10);
+
 // Room to count everyone in memory. Postgres' own 4 MB sends a busy shop's to disk.
 export async function roomy(tx: Tx): Promise<void> {
   await tx.execute(sql`set local work_mem = '128MB'`);

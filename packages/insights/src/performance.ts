@@ -20,7 +20,13 @@ export async function performance(tx: Tx, w: Window, model: Model) {
     return Math.round((d.getTime() - back.getTime()) / DAY);
   };
   const back = w.against === "year" ? Math.max(w.days, lastYear(w.from)) : w.days;
-  const before = w.from - back * DAY;
+  // The same time of day there, so an hour is neither missed nor counted twice where the clocks changed since.
+  const [then_] = (
+    await tx.execute<{ from: string; to: string }>(
+      sql`select (${iso(w.from)} at time zone ${tz} - make_interval(days => ${back})) at time zone ${tz} as from, (${iso(w.to)} at time zone ${tz} - make_interval(days => ${back})) at time zone ${tz} as to`,
+    )
+  ).rows;
+  const [before, until] = [new Date(then_!.from).getTime(), new Date(then_!.to).getTime()];
   const [first] = (
     await tx.execute<{ at: string | null }>(sql`select min(received_at) as at from events where workspace_id = ${ws}`)
   ).rows;
@@ -83,7 +89,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   // the day it is drawn beside.
   const spans = [
     { past: false, from: w.from, to: w.to },
-    ...(compare ? [{ past: true, from: before, to: w.to - back * DAY }] : []),
+    ...(compare ? [{ past: true, from: before, to: until }] : []),
   ];
   const span = () => ({ byDay: new Map<string, Totals>(), totals: { ...none } });
   const [now, then] = [span(), compare ? span() : undefined];
@@ -95,7 +101,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   const counted = (
     await tx.execute<{ kind: Kind; past: boolean; d: string | null; sales: number; made: number; n: number }>(sql`
       select kind, ${shown(sql`past`, sql`d`)}, ${money} as sales, coalesce(sum(made), 0)::float8 as made, sum(n)::int as n
-      from (select kind, at < ${iso(w.from)} as past, ${day(sql`at`)} as d, value, made, n from ol_sold where at >= ${iso(w.from)} or at < ${iso(w.to - back * DAY)}) s
+      from (select kind, at < ${iso(w.from)} as past, ${day(sql`at`)} as d, value, made, n from ol_sold where at >= ${iso(w.from)} or at < ${iso(until)}) s
       group by grouping sets ((kind, past, d), (kind, past))`)
   ).rows;
   for (const r of counted) {
@@ -114,7 +120,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
         ),
         sql` union all `,
       )}),
-      bought as (select at < ${iso(w.from)} as past, ${who} as person, ${day(sql`at`)} as d from ol_sold where kind = ${main} and n = 1 and person is not null and (at >= ${iso(w.from)} or at < ${iso(w.to - back * DAY)}) group by 1, 2, 3)
+      bought as (select at < ${iso(w.from)} as past, ${who} as person, ${day(sql`at`)} as d from ol_sold where kind = ${main} and n = 1 and person is not null and (at >= ${iso(w.from)} or at < ${iso(until)}) group by 1, 2, 3)
       select ${shown(sql`past`, sql`d`)}, count(*)::int as visitors, count(b.person)::int as buyers from came c left join bought b using (past, person, d) group by past, d
       union all
       select past, null, count(*)::int, count(b.person)::int from (select past, person from came group by 1, 2) c left join (select past, person from bought group by 1, 2) b using (past, person) group by past`)

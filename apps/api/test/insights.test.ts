@@ -384,6 +384,51 @@ test("B251 a workspace that sells both ways switches between the two, and one si
   expect((await s.journeys("days=7&view=leads")).steps).toEqual(["Lead Created"]);
 });
 
+test("B246 B254 a day where the clocks change is a whole day in what is compared, and in the weekly summary", async () => {
+  // New York: an hour back on 1 November 2026, and an hour on on 8 March 2026.
+  for (const [at, from, to, first, off] of [
+    ["2026-11-06T18:00:00Z", "2026-11-02", "2026-11-08", "2026-10-26", ["-04:00", "-05:00"]],
+    ["2026-03-13T18:00:00Z", "2026-03-09", "2026-03-15", "2026-03-02", ["-05:00", "-04:00"]],
+  ] as const) {
+    const s = await shop(h, { destinations: {} }, {});
+    await s.publish({ plan: { "*": { unplanned: "allow" } } });
+    const day = (d: string, n: number) => new Date(Date.parse(d) + n * DAY).toISOString().slice(0, 10);
+    const sold: [when: string, value: number][] = [
+      [`${day(first, -20)}T12:00:00${off[0]}`, 5000],
+      [`${day(first, -1)}T23:30:00${off[0]}`, 100],
+      [`${first}T00:30:00${off[0]}`, 10],
+      // Yesterday's last hour, today's first, and the same a week before.
+      [`${day(at.slice(0, 10), -1)}T23:30:00${off[1]}`, 1],
+      [`${at.slice(0, 10)}T00:30:00${off[1]}`, 1000],
+    ];
+    await s.collect(
+      sold.map(([when, value], i) => ({
+        type: "track",
+        event: "Order Completed",
+        messageId: `c${i}`,
+        anonymousId: `c${i}`,
+        timestamp: new Date(when).toISOString(),
+        context: ads,
+        properties: { order_id: `c${i}`, value, currency: "USD" },
+      })),
+    );
+    await asSystem(h.t.db, (tx) =>
+      tx.execute(
+        sql`update events set received_at = (body->>'timestamp')::timestamptz, ephemeral = false where workspace_id = ${s.ws}`,
+      ),
+    );
+    await workOut(h.t.db, s.ws);
+    skew = Date.parse(`${day(to, 1)}T18:00:00Z`) - now;
+    const tz = "America/New_York";
+    const p = (await s.mia.get(`${s.path}/performance?from=${from}&to=${to}&tz=${tz}`)).body;
+    expect([from, p.previous.sales]).toEqual([from, 10]);
+    skew = Date.parse(at) - now;
+    const { preview } = (await s.mia.get(`${s.path}/summary?tz=${tz}`)).body;
+    expect([at, preview.sections[0].figures[0].value]).toEqual([at, "$1"]);
+    skew = 0;
+  }
+});
+
 test("B254 the weekly summary covers the last 7 whole days, in Slack's, Discord's and an email's own form, on its day and hour", async () => {
   const s = await setup();
   const mail = { campaign: { source: "newsletter", medium: "email", name: "weekly" } };
