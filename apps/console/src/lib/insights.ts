@@ -1,7 +1,9 @@
 import type {
   Performance,
   Journeys,
+  Colleague,
   Companies,
+  Company,
   Broken,
   EachAds,
   Returning,
@@ -296,7 +298,7 @@ export const factName = (f: Fact | By, v: string | null) =>
         : v;
 
 // find is asked of the server, which looks through every company and not only those listed.
-export function useCompanies(days: string, find: string, stage = "all") {
+export function useCompanies(days: string, find = "", stage = "all") {
   const { path } = useWorkspace();
   return useQuery({
     queryKey: ["companies", path, days, find, stage],
@@ -305,6 +307,19 @@ export function useCompanies(days: string, find: string, stage = "all") {
         `${path}/companies?${new URLSearchParams({ ...asked(days), tz, ...(find && { q: find }), ...(stage !== "all" && { stage }) })}`,
       ),
     placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  });
+}
+// The list has only a few of a company's people. The rest are read when it is opened.
+export function useColleagues(days: string, c: Company, open: boolean) {
+  const { path } = useWorkspace();
+  return useQuery({
+    queryKey: ["colleagues", path, days, c.key],
+    queryFn: () =>
+      get<{ people: Colleague[] }>(
+        `${path}/companies/people?${new URLSearchParams({ ...asked(days), tz, key: c.key })}`,
+      ).then((r) => r.people),
+    enabled: open && c.known > c.people.length,
     staleTime: 60_000,
   });
 }

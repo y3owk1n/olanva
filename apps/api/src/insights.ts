@@ -1,5 +1,6 @@
 import type {
   Broken,
+  Colleague,
   Companies,
   EachAds,
   Heard,
@@ -16,6 +17,7 @@ import type { Tx } from "@olanva/db";
 import {
   breakdown,
   BY,
+  colleagues,
   companies,
   eachAd,
   FACTS,
@@ -188,6 +190,15 @@ export function insightRoutes(deps: ApiDeps) {
           ),
         ),
       ),
+    ),
+  );
+  w.get("/companies/people", async (c) =>
+    c.json(
+      answer<{ people: Colleague[] }>({
+        people: await c.get("ws")(async (tx) =>
+          colleagues(tx, await window(tx, c.get("member").workspaceId, c.req.query()), c.req.query("key") ?? ""),
+        ),
+      }),
     ),
   );
   w.get("/profiles/:id/story", async (c) => {

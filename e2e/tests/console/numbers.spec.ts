@@ -855,3 +855,39 @@ test("B403 pressing a button twice makes one thing", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Connect an assistant" })).toBeHidden();
   expect(await made("keys")).toBe(1);
 });
+
+test("B252 a company is found by anyone who works there, and opens to all of them", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Agency", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await s.fromServer(
+    Array.from({ length: 8 }, (_, i) => [
+      { type: "identify", messageId: `who-${i}`, userId: `u${i}`, traits: { email: `p${i}@acme.example` } },
+      { type: "track", event: "Lead Created", messageId: `lead-${i}`, userId: `u${i}` },
+    ]).flat(),
+  );
+  await app.work();
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/companies`);
+  const list = page.getByRole("list", { name: "Companies" });
+  await expect(list).toContainText("8 people");
+  const find = page.getByLabel("Find a company or person");
+  await find.fill("nobody@nowhere");
+  await expect(page.getByText("No company matches.")).toBeVisible();
+  // Whoever the list doesn't carry is found too.
+  for (const i of [0, 7]) {
+    await find.fill(`p${i}@acme`);
+    await expect(list).toContainText("8 people");
+  }
+
+  // The others are read as it opens, and it says so when they can't be.
+  await page.route("**/companies/people?*", (route) => route.fulfill({ status: 500, json: {} }));
+  await list.getByRole("button", { name: /^Acme/ }).click();
+  const people = page.getByRole("list", { name: "People at Acme" }).getByRole("link");
+  await expect(people).toHaveCount(5);
+  await expect(page.getByText("The others couldn't be read just now")).toBeVisible({ timeout: 15_000 });
+  await page.unroute("**/companies/people?*");
+  await page.reload();
+  await list.getByRole("button", { name: /^Acme/ }).click();
+  await expect(people).toHaveCount(8);
+});

@@ -86,6 +86,7 @@ export function routes(deps: ApiDeps) {
       "page-tests",
       "goals",
       "companies",
+      "companies/people",
       "reach",
       "health",
       "matching",

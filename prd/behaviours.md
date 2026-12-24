@@ -1108,7 +1108,7 @@ payload a destination module produces. The tag is the build order step in
 - B252 [12] Companies lists the companies of known people by their work email
   or the company they gave: who came, when, what they opened, and how far they
   got, from a lead to a customer who closed a sale or ordered online. A visitor who gave no name is never matched to a company. The 200 here
-  most lately are listed, each with its 50 most recent people, and a search
+  most lately are listed, each opens to its 50 most recent people, and a search
   or a stage looks through them all. The number by each stage counts them all.
 - B282 [12] A workspace says who buys: people, companies, or both, whichever way
   it sells. Companies is in the menu only with companies among them, and what

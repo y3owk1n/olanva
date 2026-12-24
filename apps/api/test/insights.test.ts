@@ -357,6 +357,34 @@ test("B251 B252 a deal won in the CRM belongs to the ad that brought the lead we
     "bo@gmail.com",
   ]);
 
+  // With more people than the list carries, opening the company reads the rest, by who was here last.
+  await asSystem(h.t.db, (tx) =>
+    tx.execute(sql`
+      with p as (insert into profiles (workspace_id, created_at) select ${s.ws}, now() from generate_series(1, 6) returning id),
+      n as (select id, row_number() over () as i from p)
+      insert into identifiers (workspace_id, type, value, profile_id, first_seen, last_seen) select ${s.ws}, 'email', 'staff' || i || '@acme.example', id, now(), now() from n`),
+  );
+  const acme = (await s.mia.get(`${s.path}/companies?days=90`)).body.companies[0];
+  expect(acme).toMatchObject({ known: 8 });
+  expect(acme.people).toHaveLength(5);
+  const inside = `${s.path}/companies/people?${new URLSearchParams({ days: "90", key: acme.key })}`;
+  const { people } = (await s.mia.get(inside)).body;
+  expect(people).toHaveLength(8);
+  expect(people.slice(0, 5)).toEqual(acme.people);
+  expect(people.map((x: { email: string }) => x.email)).toContain("staff6@acme.example");
+  // Someone the list doesn't name still finds where they work.
+  const left = people.find((x: { id: string }) => !acme.people.some((y: { id: string }) => y.id === x.id));
+  expect((await s.mia.get(`${s.path}/companies?days=90&q=${left.email}`)).body).toMatchObject({ found: 1 });
+  expect((await s.mia.get(`${s.path}/companies/people?days=90&key=nobody.example`)).body).toEqual({ people: [] });
+  // By a whole name held in two parts.
+  await asSystem(h.t.db, (tx) =>
+    tx.execute(
+      sql`insert into traits (workspace_id, profile_id, name, value, source, at) select ${s.ws}, ${left.id}, n, to_jsonb(v), 'web', now() from (values ('firstName', 'Dee'), ('lastName', 'Van Berg')) x (n, v)`,
+    ),
+  );
+  expect((await s.mia.get(`${s.path}/companies?days=90&q=dee%20van`)).body).toMatchObject({ found: 1 });
+  expect((await s.mia.get(`${s.path}/companies?days=90&q=van%20dee`)).body).toMatchObject({ found: 0 });
+
   // More than are listed have been here since, yet the one customer is counted, and is there when asked for.
   await asSystem(h.t.db, (tx) =>
     tx.execute(sql`

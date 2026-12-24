@@ -207,7 +207,11 @@ const PAGES = {
   Journeys: [`${w}/journeys?days=30`],
   People: [`${w}/profiles/recent`, `${w}/profiles/recent?show=spent`, `${w}/profiles/recent?q=p77`],
   "A person": [`${w}/profiles/PERSON`, `${w}/profiles/PERSON/activity`, `${w}/profiles/PERSON/story`],
-  Companies: [`${w}/companies?days=30`],
+  Companies: [
+    `${w}/companies?days=30`,
+    `${w}/companies?days=30&q=ana77`,
+    `${w}/companies/people?days=30&key=company5.example`,
+  ],
   Matching: [`${w}/matching`],
   Tracking: [`${w}/event-names`, `${w}/trait-names`, `${w}/violations`],
   "What goes where": [`${w}/reach?days=7`, `${w}/reach?days=30`],

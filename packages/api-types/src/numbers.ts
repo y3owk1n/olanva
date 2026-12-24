@@ -54,13 +54,14 @@ export type Journeys = {
 };
 
 // B252
+export type Colleague = { id: string; name: string | null; email: string | null; lastSeenAt: string | null };
 export type Company = {
   key: string;
   name: string;
   domain: string | null;
-  // Everyone known there. people has the 50 here most lately.
+  // Everyone known there. people has the 5 here most lately, and /companies/people the 50.
   known: number;
-  people: { id: string; name: string | null; email: string | null; lastSeenAt: string | null }[];
+  people: Colleague[];
   visits: number;
   days: number[];
   lastSeenAt: string | null;

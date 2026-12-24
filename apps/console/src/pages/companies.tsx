@@ -9,9 +9,9 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ago, count, plural } from "@/lib/format";
-import { money, useCompanies, useRange, type Company } from "@/lib/insights";
+import { money, useColleagues, useCompanies, useRange, type Company } from "@/lib/insights";
 import { cn } from "@/lib/utils";
-import { Failed } from "@/lib/workspace";
+import { Failed, FailedPart } from "@/lib/workspace";
 import { RangePicker } from "@/components/range-picker";
 import { Face } from "@/components/face";
 import { lost } from "@/lib/missing";
@@ -28,28 +28,16 @@ export function CompaniesPage() {
   // The command menu sends people here with a company named.
   const [text, setText] = useState(() => new URLSearchParams(location.search).get("q") ?? "");
   const [stage, setStage] = useState("all");
-  // Past the most that are listed, the server looks, once they stop typing, and picks the stage.
-  const [asked, setAsked] = useState("");
-  const listed = useCompanies(days, "");
-  const wide = (listed.data?.total ?? 0) > (listed.data?.companies.length ?? 0);
+  // The server looks, once they stop typing, as the list has only some of the companies and their people.
+  const [asked, setAsked] = useState(text.trim());
   useEffect(() => {
-    const t = setTimeout(() => setAsked(wide ? text.trim() : ""), 300);
+    const t = setTimeout(() => setAsked(text.trim()), 300);
     return () => clearTimeout(t);
-  }, [text, wide]);
-  const q = useCompanies(days, asked, wide ? stage : "all");
+  }, [text]);
+  const q = useCompanies(days, asked, stage);
   if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
-  const all = q.data?.companies ?? [];
+  const shown = q.data?.companies ?? [];
   const found = q.data?.found ?? 0;
-  const find = text.trim().toLowerCase();
-  const shown = all.filter(
-    (c) =>
-      (stage === "all" || c.stage === stage) &&
-      (!find ||
-        asked.toLowerCase() === find ||
-        `${c.name} ${c.domain ?? ""} ${c.people.map((p) => `${p.name} ${p.email}`).join(" ")}`
-          .toLowerCase()
-          .includes(find)),
-  );
   return (
     <>
       <PageHeader title="Companies" lede="Who's looking at you, by where they work.">
@@ -57,7 +45,7 @@ export function CompaniesPage() {
       </PageHeader>
       {!q.data ? (
         <Skeleton className="h-96 rounded-xl" />
-      ) : all.length === 0 && !wide ? (
+      ) : found === 0 && !asked && !text.trim() && !q.isPlaceholderData ? (
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -113,13 +101,13 @@ export function CompaniesPage() {
               )}
             >
               {shown.map((c) => (
-                <Row key={c.key} c={c} />
+                <Row key={c.key} c={c} days={days} />
               ))}
             </ul>
           )}
-          {q.data.total > all.length && (
+          {q.data.total > shown.length && (
             <p className="mt-3 text-sm text-muted-foreground">
-              The {all.length} here most lately, of {count(q.data.total)}. Search finds the rest.
+              The {shown.length} here most lately, of {count(q.data.total)}. Search finds the rest.
             </p>
           )}
         </>
@@ -128,10 +116,13 @@ export function CompaniesPage() {
   );
 }
 
-function Row({ c }: { c: Company }) {
+function Row({ c, days }: { c: Company; days: string }) {
+  const [open, setOpen] = useState(false);
+  const rest = useColleagues(days, c, open);
+  const people = rest.data ?? c.people;
   return (
     <li>
-      <Collapsible>
+      <Collapsible open={open} onOpenChange={setOpen}>
         <CollapsibleTrigger className="group grid w-full items-center gap-x-6 gap-y-3 px-5 py-4 text-left outline-none hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset md:grid-cols-[minmax(0,1.4fr)_8rem_minmax(0,1.2fr)_8.5rem_1rem]">
           <span className="flex min-w-0 items-center gap-3.5">
             <span
@@ -171,7 +162,7 @@ function Row({ c }: { c: Company }) {
             aria-label={`People at ${c.name}`}
             className="grid gap-1 px-5 pb-4 sm:grid-cols-2 lg:grid-cols-3 md:pl-[4.75rem]"
           >
-            {c.people.map((p) => (
+            {people.map((p) => (
               <li key={p.id}>
                 <Link
                   to={`../profiles/${p.id}`}
@@ -189,9 +180,15 @@ function Row({ c }: { c: Company }) {
               </li>
             ))}
           </ul>
-          {c.known > c.people.length && (
+          {c.known > people.length && (
             <p className="px-5 pb-4 text-sm text-muted-foreground md:pl-[4.75rem]">
-              The {c.people.length} here most lately, of {c.known.toLocaleString("en")}.
+              {lost(rest) ? (
+                <FailedPart error={rest.error}>The others couldn&apos;t be read just now</FailedPart>
+              ) : rest.data ? (
+                `The ${people.length} here most lately, of ${count(c.known)}.`
+              ) : (
+                <Skeleton className="h-5 w-48" />
+              )}
             </p>
           )}
         </CollapsibleContent>
