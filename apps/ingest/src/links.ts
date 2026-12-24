@@ -42,7 +42,9 @@ export function linkRoutes(app: Hono, deps: Deps): void {
           }),
       ).catch((err) => console.error("a short link's click was not counted", err));
     }
-    // With nothing to add, the address goes as it was written, as reading it can change its spelling.
-    return c.body(null, 302, { ...headers, location: link.other || new URL(c.req.url).search ? to.href : page });
+    // With nothing to add, the address goes as it was written, as reading it can change its spelling. A header
+    // can't hold other letters, such as é, so an address with one goes as a browser would ask for it.
+    const whole = link.other || new URL(c.req.url).search || !/^[!-~]+$/.test(page);
+    return c.body(null, 302, { ...headers, location: whole ? to.href : page });
   });
 }

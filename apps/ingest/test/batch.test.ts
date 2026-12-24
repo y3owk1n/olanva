@@ -161,6 +161,34 @@ test("B325 a short link goes on to its page with what was added to it, and count
   ]);
 });
 
+test("B325 a short link goes on to a page whose address has letters of any language", async () => {
+  const { workspaceId } = await seedSource(t.db, "browser", ["https://shop.example"]);
+  const app = createIngest(t.db);
+  for (const [i, [to, asked]] of [
+    ["https://shop.example/café", "https://shop.example/caf%C3%A9"],
+    ["https://shop.example/产品", "https://shop.example/%E4%BA%A7%E5%93%81"],
+    ["https://shop.example/?q=مل", "https://shop.example/?q=%D9%85%D9%84"],
+    ["https://商店.example/a", "https://xn--czrs0t.example/a"],
+    ["https://shop.example/a b", "https://shop.example/a%20b"],
+    ["https://shop.example/a?x=it's+on", "https://shop.example/a?x=it's+on"],
+  ].entries()) {
+    const code = `words${i + 2}`;
+    await asSystem(t.db, (tx) =>
+      tx.insert(shortLinks).values({
+        workspaceId,
+        code,
+        base: "https://shop.example/_e",
+        name: "x",
+        to: to!,
+        createdBy: "x",
+        createdAt: new Date(),
+      }),
+    );
+    const r = await app.request(`/l/${code}`);
+    expect([r.status, r.headers.get("location")]).toEqual([302, asked]);
+  }
+});
+
 test("B332 an email, a phone or a password in a page's address is hidden, and what a report needs of it stays", async () => {
   const { writeKey } = await seedSource(t.db, "browser", ["https://shop.example"]);
   const app = createIngest(t.db);

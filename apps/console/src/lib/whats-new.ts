@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "Short links work with any letters",
+    says: "A short link to a page with letters such as Chinese, Arabic or é in its address could show an error instead of the page. It opens the page now, and links you have already shared work too.",
+    to: "links",
+  },
+  {
+    on: "2026-12-24",
     title: "Ad costs catch up after a break",
     says: "If an ad account was paused or disconnected for more than a month, the days before the last 30 were never read, so campaigns looked cheaper than they were. Every missed day comes in once it is read again, up to 90 days back.",
     to: "spend",

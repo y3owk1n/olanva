@@ -1007,7 +1007,7 @@ payload a destination module produces. The tag is the build order step in
   back as Olanva knows, with what an order is worth in each. It says what share of first-time
   buyers bought again within 30, 60 or 90 days, counting only those whose days have passed.
 - B325 [12] A campaign link can be made short, on the site's own address. Opening it goes on to the
-  page with whatever was added to the address, and counts a click, but not a bot's. It can be
+  page with whatever was added to the address, in whatever letters that is, and counts a click, but not a bot's. It can be
   sent to another page later without changing, so a printed code keeps working. Campaign links
   lists them with their clicks.
 - B326 [12] An AI assistant can be given a key to ask about the numbers: Performance, its splits,
