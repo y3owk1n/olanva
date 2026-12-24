@@ -192,8 +192,8 @@ serves the console. They share one image and scale on their own.
 - **No mobile apps.** It covers websites, servers and the tools you connect.
 - **Credit goes to one visit**, the last or the first. None is shared between
   several.
-- **No published packages.** Servers
-  send events as [plain requests](docs/connect-your-site.md#events-from-your-server).
+- **Nothing on npm.** Your Olanva gives out its
+  [server library](docs/connect-your-site.md#in-javascript) and its plugin kit by itself.
 
 ## Licence
 

@@ -994,6 +994,9 @@ would stop a stolen release page, and are worth adding once plugins have makers.
 The kit isn't published anywhere. Each Olanva serves the one it runs at
 `/plugin-kit.tgz`, so an author builds against exactly what will run it.
 
+The server library comes the same way, at `/server.tgz`. A shop keeps the file with its code and doesn't
+install from the address each time, as an upgrade here changes the file and its lockfile would refuse it.
+
 ## D44. A client's setup can start the next one
 
 An agency does the same work for each client: the same events, the same tools, the

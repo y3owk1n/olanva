@@ -1,5 +1,5 @@
 #!/bin/sh
-# B352, B384 to B387: puts the last release on this machine as anyone would, upgrades it to the code here, and
+# B352, B384 to B388: puts the last release on this machine as anyone would, upgrades it to the code here, and
 # then installs that from nothing. Beside any Olanva that is here already.
 #   scripts/try-install.sh [image]     (an image that is already built, instead of building this code)
 set -eu
@@ -162,6 +162,7 @@ body="{\"code\":\"$first\",\"email\":\"try@shop.example\",\"password\":\"a long 
 sign_in "a long password"
 docker compose run --rm -T setup >"$box/said" 2>&1 </dev/null || { cat "$box/said"; wrong "setup didn't run again"; }
 ! grep -q 'start#' "$box/said" || wrong "it still offers the first account"
+curl -fsS "$api/server.tgz" | tar tzf - | grep -q "^package/dist/index.js$" || wrong "it doesn't give out its server library"
 right "it installs from one file"
 
 # 7. B387: behind the proxy that comes with it, at an address copied from a browser, with one for the collector

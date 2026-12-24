@@ -1,5 +1,6 @@
-import { packedKit } from "@olanva/plugins";
+import { packed, packedKit } from "@olanva/plugins";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { isAPIError } from "better-auth/api";
@@ -51,10 +52,14 @@ export function createApi(deps: ApiDeps) {
     "/",
     assistant(deps, (req) => app.fetch(req)),
   );
-  // B291: open to anyone, as it is this repo's own code.
-  app.get("/plugin-kit.tgz", async (c) =>
-    c.body(new Uint8Array(await packedKit()), 200, { "content-type": "application/gzip", "cache-control": "no-cache" }),
-  );
+  // B291, B388: open to anyone, as they are this repo's own code.
+  for (const [name, pack] of [
+    ["plugin-kit", packedKit],
+    ["server", () => packed(createRequire(import.meta.url).resolve("@olanva/server"))],
+  ] as const)
+    app.get(`/${name}.tgz`, async (c) =>
+      c.body(new Uint8Array(await pack()), 200, { "content-type": "application/gzip", "cache-control": "no-cache" }),
+    );
   if (deps.consoleDir) {
     const dir = deps.consoleDir;
     app.use(

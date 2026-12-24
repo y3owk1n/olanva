@@ -279,9 +279,38 @@ neither, only tools that need no consent get it.
 
 The format is Segment's, and the collector answers on Segment's paths.
 
-`packages/server` is a TypeScript SDK that reads the visitor's id, consent and
-click ids from the request, so a server event joins the visit that caused it. It
-isn't published yet, so copy it from this repo.
+### In JavaScript
+
+There is a library for Node, Bun, Deno and Cloudflare Workers. It reads the visitor's id, consent and
+click ids from the request, so a server event joins the visit that caused it. Your Olanva gives out the one
+that goes with it:
+
+```sh
+curl -fsSL https://olanva.shop.example/server.tgz -o olanva-server.tgz
+npm install ./olanva-server.tgz
+```
+
+Keep the file with your code, and get it again when you want a newer one.
+
+```js
+import { createOlanva } from "@olanva/server";
+
+const olanva = createOlanva({
+  endpoint: "https://collector.shop.example",
+  writeKey: process.env.OLANVA_WRITE_KEY,
+  secret: process.env.OLANVA_SECRET,
+  // The part after /w/ in the console's address. dedupKey needs it.
+  workspaceId: "...",
+});
+
+// req is the visitor's request, from Express, Next.js, Hono and the like.
+olanva
+  .fromRequest(req)
+  .track("Order Completed", { order_id: "1001", value: 70, currency: "USD" }, { dedupKey: "1001", userId: "user-1" });
+await olanva.flush();
+```
+
+It sends in batches by itself. `flush` sends what is left, before a serverless function ends.
 
 ## Check it
 

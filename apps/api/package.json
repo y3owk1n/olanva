@@ -36,6 +36,7 @@
     "@olanva/plugin-kit": "workspace:*",
     "@olanva/plugins": "workspace:*",
     "@olanva/recipes": "workspace:*",
+    "@olanva/server": "workspace:*",
     "@olanva/spec": "workspace:*",
     "better-auth": "1.7.31",
     "drizzle-orm": "0.45.4",
