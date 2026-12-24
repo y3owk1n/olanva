@@ -31,8 +31,12 @@ marketer (D41).
   `pg`.
 - After changing what an integration declares, run `pnpm readmes`. It rewrites its
   README below the mark.
-- What a marketer would notice also gets a line at the top of
-  `apps/console/src/lib/whats-new.ts`, in their words (D77).
+- What a marketer would notice, a fix too, gets an entry at the top of
+  `apps/console/src/lib/whats-new.ts` in the same commit (D77). Say what they can see or do now and what was
+  wrong before, in their words. What only someone who runs Olanva would notice is told by its commit. Leave the
+  old entries as they are, as their number says what each person has read.
+- New work the worker does for each client, that waits on a vendor or can run long, goes through `perClient`
+  in `apps/worker/src/loop.ts`, so one client holds up no other (B400).
 - Each thing is said once (D72): an ad platform in `packages/platforms`, a built-in tool in
   `packages/catalogue/package.json`, an API answer in `packages/api-types`. `docs/development.md`
   says where anything new goes.
