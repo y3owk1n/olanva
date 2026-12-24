@@ -3,7 +3,7 @@
 import { createInterface } from "node:readline";
 
 const nothing =
-  /cache bypass, force executing|--preserveWatchOutput|Starting (incremental )?compilation|Change detected in '|│ gzip:/;
+  /cache bypass, force executing|--preserveWatchOutput|Starting (incremental )?compilation|Change detected in '|Debugger listening|For help, see: https:\/\/nodejs.org|│ gzip:/;
 const failing = new Set();
 // Ctrl-C reaches this too. It ends when they have.
 process.on("SIGINT", () => {});

@@ -1,0 +1,30 @@
+// Attaches to what pnpm dev runs.
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "API",
+      "type": "node",
+      "request": "attach",
+      "port": 9181,
+      "restart": true,
+      "outFiles": ["${workspaceFolder}/{apps,packages,integrations}/*/dist/**/*.{js,mjs}"]
+    },
+    {
+      "name": "Collector",
+      "type": "node",
+      "request": "attach",
+      "port": 9182,
+      "restart": true,
+      "outFiles": ["${workspaceFolder}/{apps,packages,integrations}/*/dist/**/*.{js,mjs}"]
+    },
+    {
+      "name": "Worker",
+      "type": "node",
+      "request": "attach",
+      "port": 9183,
+      "restart": true,
+      "outFiles": ["${workspaceFolder}/{apps,packages,integrations}/*/dist/**/*.{js,mjs}"]
+    }
+  ]
+}

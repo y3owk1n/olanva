@@ -86,6 +86,9 @@ are in `dev.env`.
 
 A change in `integrations/` needs a restart to show.
 
+To stop at a line of code, pick **API**, **Collector** or **Worker** under Run and Debug in VS Code while `pnpm dev`
+runs. Any other debugger can attach to ports 9181, 9182 and 9183.
+
 ## All the tests
 
 ```sh

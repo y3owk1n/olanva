@@ -15,7 +15,7 @@
     "test": "pnpm run typecheck && vitest run",
     "start": "node dist/main.js",
     "watch": "tsc -p tsconfig.json --watch --preserveWatchOutput",
-    "dev": "node --watch dist/main.js"
+    "dev": "node --inspect=9183 --watch dist/main.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1194.0",
