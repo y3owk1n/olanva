@@ -1,4 +1,5 @@
 export { checkAlerts, type AlertDeps, type Mailer } from "./alerts.js";
+export { perClient } from "./loop.js";
 export { checkDisk } from "./disk.js";
 export { sendSummaries, type SummaryDeps } from "./summaries.js";
 export { flushRawLog, pruneRawLog, startRawLogWriter, type RawLogWriterOptions } from "./rawlog.js";
@@ -15,7 +16,7 @@ export { expireExports, pollErasures, runPrivacy, type PrivacyDeps } from "./pri
 export { openLines } from "./rawlog.js";
 export { runWarehouses, type WarehouseDeps } from "./warehouse.js";
 export { evaluateAudiences, type EvaluateDeps } from "./audiences/evaluate.js";
-export { syncAudiences, type SyncDeps } from "./audiences/sync.js";
+export { syncAudiences, syncWorkspace, type SyncDeps } from "./audiences/sync.js";
 export { runTraitQueries } from "./audiences/traits.js";
 export { parseRates, refreshRates } from "./rates.js";
 export { streamLog } from "./log-stream.js";

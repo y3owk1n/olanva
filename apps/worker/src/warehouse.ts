@@ -27,6 +27,7 @@ import {
   type Db,
 } from "@olanva/db";
 import type { RawLogLine } from "@olanva/spec";
+import { allOf } from "./loop.js";
 import { children } from "./rawlog.js";
 import type { Clock } from "./routing/clock.js";
 import { gate } from "./routing/gate.js";
@@ -71,41 +72,44 @@ type Target = {
 // writes changed profiles. One run per destination at a time, by a lease.
 export async function runWarehouses(deps: WarehouseDeps): Promise<number> {
   await deps.versions.refresh();
+  return allOf(deps.versions.workspaces(), (ws) => loadWorkspace(deps, ws));
+}
+
+export async function loadWorkspace(deps: WarehouseDeps, ws: string): Promise<number> {
   let files = 0;
-  for (const ws of deps.versions.workspaces()) {
-    const config = deps.versions.latest(ws)!.config;
-    for (const [name, d] of Object.entries(config.destinations).sort(([a], [b]) => a.localeCompare(b))) {
-      const module = deps.catalogue[d.module];
-      if (!d.enabled || !module?.warehouse) continue;
-      const t: Target = { ws, name, module, w: module.warehouse, config, purposes: d.purposes };
-      if (!(await lease(deps, t))) continue;
-      let error: string | null = null;
-      try {
-        const settings = await destinationSettings(deps, ws, module, d);
-        const ctx: SendContext = {
-          fetch: deps.fetch ?? fetch,
-          ...(deps.socket && { socket: deps.socket }),
-          now: deps.now,
-        };
-        await scan(deps, t);
-        files += await loadFiles(deps, t, settings, ctx);
-        await renew(deps, t);
-        await writeProfiles(deps, t, settings, ctx);
-      } catch (err) {
-        error = err instanceof Error ? err.message : String(err);
-      }
-      // A clean run clears the last error, so the console never shows a fixed problem.
-      await inWorkspace(deps.db, ws, (tx) =>
-        tx
-          .update(warehouseState)
-          .set({
-            leaseUntil: null,
-            lastError: error?.slice(0, 1000) ?? null,
-            ...(error ? { lastErrorAt: deps.now() } : {}),
-          })
-          .where(and(eq(warehouseState.workspaceId, ws), eq(warehouseState.destination, name))),
-      );
+  const config = deps.versions.latest(ws)?.config;
+  if (!config) return 0;
+  for (const [name, d] of Object.entries(config.destinations).sort(([a], [b]) => a.localeCompare(b))) {
+    const module = deps.catalogue[d.module];
+    if (!d.enabled || !module?.warehouse) continue;
+    const t: Target = { ws, name, module, w: module.warehouse, config, purposes: d.purposes };
+    if (!(await lease(deps, t))) continue;
+    let error: string | null = null;
+    try {
+      const settings = await destinationSettings(deps, ws, module, d);
+      const ctx: SendContext = {
+        fetch: deps.fetch ?? fetch,
+        ...(deps.socket && { socket: deps.socket }),
+        now: deps.now,
+      };
+      await scan(deps, t);
+      files += await loadFiles(deps, t, settings, ctx);
+      await renew(deps, t);
+      await writeProfiles(deps, t, settings, ctx);
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
     }
+    // A clean run clears the last error, so the console never shows a fixed problem.
+    await inWorkspace(deps.db, ws, (tx) =>
+      tx
+        .update(warehouseState)
+        .set({
+          leaseUntil: null,
+          lastError: error?.slice(0, 1000) ?? null,
+          ...(error ? { lastErrorAt: deps.now() } : {}),
+        })
+        .where(and(eq(warehouseState.workspaceId, ws), eq(warehouseState.destination, name))),
+    );
   }
   return files;
 }

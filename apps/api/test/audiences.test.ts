@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { asSystem } from "@olanva/db";
 import { freshWarehouseDatabase } from "@olanva/testkit";
-import { pollErasures, runPrivacy, runTraitQueries } from "@olanva/worker";
+import { perClient, pollErasures, runPrivacy, runTraitQueries, syncWorkspace } from "@olanva/worker";
 import { harness } from "./harness.js";
 import { ads, consent, DAY, lapsed, sha, shop } from "./shop.js";
 
@@ -653,4 +653,45 @@ test("B111 people still join a list when the tool won't let someone leave it, an
   await s.run();
   expect(lists.at(-1)).toEqual({ method: "DELETE", rows: [[sha("jo@shop.example"), ""]] });
   expect(await status()).toBeNull();
+});
+
+test("B400 one client's list that takes its time holds up nobody else's", async () => {
+  const made: string[] = [];
+  let answer!: () => void;
+  const wait = new Promise<void>((r) => (answer = r));
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const account = /act_\d+/.exec(String(input))?.[0] ?? "";
+    if (account === "act_1111111") await wait;
+    if (init?.method !== "POST") return Response.json({ data: [] });
+    made.push(account);
+    return Response.json({ id: "1" });
+  };
+  const client = async (account: string) => {
+    const s = await shop(
+      h,
+      {
+        destinations: {
+          ads: {
+            module: "meta-audiences",
+            settings: { adAccountId: account },
+            connection: "ads",
+            purposes: ["marketing"],
+          },
+        },
+        audiences: { lapsed: { name: "Lapsed buyers", rule: lapsed, destinations: ["ads"] } },
+      },
+      { ads: { module: "meta-audiences", secrets: { accessToken: "meta-token-0123456789abcdef" } } },
+      fetch,
+    );
+    expect((await s.publish()).status).toBe(200);
+    return s;
+  };
+  await client("act_1111111");
+  const deps = await (await client("act_2222222")).deps();
+  const syncs = perClient("audience syncs", deps.versions, 2, (ws) => syncWorkspace(deps, ws));
+  await expect.poll(() => made, { timeout: 10_000 }).toContain("act_2222222");
+  expect(made).not.toContain("act_1111111");
+  answer();
+  await expect.poll(() => made, { timeout: 10_000 }).toContain("act_1111111");
+  await syncs.stop();
 });

@@ -1,3 +1,4 @@
+import { allOf, eachOf } from "./loop.js";
 import { and, eq, gte, inArray, isNull, lt, lte, max, or, sql, sum } from "drizzle-orm";
 import { decryptSecrets } from "@olanva/config";
 import {
@@ -57,52 +58,17 @@ async function due(deps: PullDeps): Promise<Due[]> {
 
 // D27: pulls what changed in each pull source since its cursor. Returns how many sources ran.
 export async function pullSources(deps: PullDeps): Promise<number> {
-  const left = await due(deps);
-  let ran = 0;
-  const lane = async () => {
-    for (let d = left.shift(); d; d = left.shift()) if (await pull(deps, d)) ran++;
-  };
-  await Promise.all(Array.from({ length: LANES }, lane));
-  return ran;
+  return allOf(await due(deps), async (d) => ((await pull(deps, d)) ? 1 : 0), LANES);
 }
 
-// The same without end. A first read can take many minutes, and holds up no other (B400).
-export function startPulls(deps: PullDeps, intervalMs = 5_000): { stop: () => Promise<void> } {
-  const busy = new Map<string, Promise<unknown>>();
-  let stopped = false;
-  let timer: NodeJS.Timeout | undefined;
-  const say = (err: unknown) =>
-    void process.stderr.write(
-      `source pull failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`,
-    );
-  const look = async () => {
-    try {
-      for (const d of busy.size < LANES ? await due(deps) : []) {
-        if (stopped || busy.size >= LANES) break;
-        const { id } = d.source;
-        if (!busy.has(id))
-          busy.set(
-            id,
-            pull(deps, d)
-              .catch(say)
-              .finally(() => busy.delete(id)),
-          );
-      }
-    } catch (err) {
-      say(err);
-    }
-    if (!stopped) timer = setTimeout(() => (looking = look()), intervalMs);
-  };
-  let looking = look();
-  return {
-    stop: async () => {
-      stopped = true;
-      clearTimeout(timer);
-      await looking;
-      await Promise.all(busy.values());
-    },
-  };
-}
+// The same without end, as a first read can take many minutes.
+export const startPulls = (deps: PullDeps, intervalMs = 5_000) =>
+  eachOf(
+    "source pulls",
+    { lanes: LANES, intervalMs },
+    async () => new Map((await due(deps)).map((d) => [d.source.id, d])),
+    async (d) => void (await pull(deps, d)),
+  );
 
 // Whether it was this worker's to read.
 async function pull(deps: PullDeps, { source, module }: Due): Promise<boolean> {

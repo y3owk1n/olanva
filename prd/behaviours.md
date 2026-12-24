@@ -602,7 +602,8 @@ payload a destination module produces. The tag is the build order step in
 - B183 [8] A pull source (HubSpot, Salesforce, Pipedrive) fetches only records changed
   since its stored cursor, and a restart resumes from the cursor without
   gaps or repeats of the same change.
-- B400 [8] Connected apps are read side by side, so one that takes its time holds up nobody else's sales or costs.
+- B400 [8] Connected apps, audiences and warehouses are worked on for several clients at once, so one that takes its
+  time holds up nobody else's.
 - B184 [8] A CRM record becomes an `identify` with its email, phone and CRM
   id as identifiers, and a configured stage change becomes the mapped event,
   such as `Lead Qualified` or `Deal Won`. A deal is won when the CRM says so, whatever the

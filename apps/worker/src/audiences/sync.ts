@@ -10,6 +10,7 @@ import {
   type SendContext,
 } from "@olanva/plugin-kit";
 import { audienceSent, audienceSyncs, inWorkspace, traits, type Db } from "@olanva/db";
+import { allOf } from "../loop.js";
 import type { Clock } from "../routing/clock.js";
 import type { VersionCache } from "../routing/versions.js";
 import { destinationSettings } from "../settings.js";
@@ -56,81 +57,84 @@ const member = ({ t: _t, ...keys }: Keys): Member => keys;
 // identifiers again, and a removal works after they are erased.
 export async function syncAudiences(deps: SyncDeps): Promise<number> {
   await deps.versions.refresh();
+  return allOf(deps.versions.workspaces(), (ws) => syncWorkspace(deps, ws));
+}
+
+export async function syncWorkspace(deps: SyncDeps, ws: string): Promise<number> {
   let synced = 0;
-  for (const ws of deps.versions.workspaces()) {
-    const config = deps.versions.latest(ws)!.config;
-    const pair = (audience: string, destination: string) => `${audience}\n${destination}`;
-    const targets: Target[] = [];
-    // Lists the vendor may still hold that are not synced now: a destination turned off, or an
-    // audience taken off one. They keep their ledger, so erased people are still removed (B116),
-    // and a list turned back on catches up with its leavers.
-    const quiet: Target[] = [];
-    const audienceOf = (destination: string) => {
-      const d = config.destinations[destination];
-      const a = d ? deps.catalogue[d.module]?.audience : undefined;
-      return a ? { d: d!, a } : undefined;
-    };
-    for (const [audience, au] of Object.entries(config.audiences))
-      for (const destination of au.destinations) {
-        const m = audienceOf(destination);
-        if (m)
-          (m.d.enabled ? targets : quiet).push({
-            ws,
-            audience,
-            name: au.name,
-            destination,
-            a: m.a,
-            purposes: m.d.purposes,
-          });
-      }
-    const named = new Set([...targets, ...quiet].map((t) => pair(t.audience, t.destination)));
-    const held = await inWorkspace(deps.db, ws, (tx) =>
-      tx
-        .select({ audience: audienceSyncs.audience, destination: audienceSyncs.destination })
-        .from(audienceSyncs)
-        .where(eq(audienceSyncs.workspaceId, ws)),
-    );
-    for (const h of held) {
-      const m = named.has(pair(h.audience, h.destination)) ? undefined : audienceOf(h.destination);
+  const config = deps.versions.latest(ws)?.config;
+  if (!config) return 0;
+  const pair = (audience: string, destination: string) => `${audience}\n${destination}`;
+  const targets: Target[] = [];
+  // Lists the vendor may still hold that are not synced now: a destination turned off, or an
+  // audience taken off one. They keep their ledger, so erased people are still removed (B116),
+  // and a list turned back on catches up with its leavers.
+  const quiet: Target[] = [];
+  const audienceOf = (destination: string) => {
+    const d = config.destinations[destination];
+    const a = d ? deps.catalogue[d.module]?.audience : undefined;
+    return a ? { d: d!, a } : undefined;
+  };
+  for (const [audience, au] of Object.entries(config.audiences))
+    for (const destination of au.destinations) {
+      const m = audienceOf(destination);
       if (m)
-        quiet.push({
+        (m.d.enabled ? targets : quiet).push({
           ws,
-          audience: h.audience,
-          name: h.audience,
-          destination: h.destination,
+          audience,
+          name: au.name,
+          destination,
           a: m.a,
           purposes: m.d.purposes,
         });
     }
-    await forgetUnpublished(
-      deps,
-      ws,
-      [...targets, ...quiet].map((t) => pair(t.audience, t.destination)),
-    );
-    for (const t of [...targets, ...quiet]) {
-      if (!(await lease(deps, t))) continue;
-      let error: string | null = null;
-      try {
-        const d = config.destinations[t.destination]!;
-        const settings = await destinationSettings(deps, ws, deps.catalogue[d.module]!, d);
-        const ctx = { fetch: deps.fetch ?? fetch, now: deps.now };
-        if (targets.includes(t)) await syncOne(deps, t, settings, ctx);
-        else await removeErased(deps, t, settings, ctx);
-        synced++;
-      } catch (err) {
-        error = (err instanceof Error ? err.message : String(err)).slice(0, 1000);
-      }
-      await inWorkspace(deps.db, ws, (tx) =>
-        tx
-          .update(audienceSyncs)
-          .set({
-            leaseUntil: null,
-            lastError: error,
-            ...(error ? { lastErrorAt: deps.now() } : { lastSyncAt: deps.now() }),
-          })
-          .where(where(t)),
-      );
+  const named = new Set([...targets, ...quiet].map((t) => pair(t.audience, t.destination)));
+  const held = await inWorkspace(deps.db, ws, (tx) =>
+    tx
+      .select({ audience: audienceSyncs.audience, destination: audienceSyncs.destination })
+      .from(audienceSyncs)
+      .where(eq(audienceSyncs.workspaceId, ws)),
+  );
+  for (const h of held) {
+    const m = named.has(pair(h.audience, h.destination)) ? undefined : audienceOf(h.destination);
+    if (m)
+      quiet.push({
+        ws,
+        audience: h.audience,
+        name: h.audience,
+        destination: h.destination,
+        a: m.a,
+        purposes: m.d.purposes,
+      });
+  }
+  await forgetUnpublished(
+    deps,
+    ws,
+    [...targets, ...quiet].map((t) => pair(t.audience, t.destination)),
+  );
+  for (const t of [...targets, ...quiet]) {
+    if (!(await lease(deps, t))) continue;
+    let error: string | null = null;
+    try {
+      const d = config.destinations[t.destination]!;
+      const settings = await destinationSettings(deps, ws, deps.catalogue[d.module]!, d);
+      const ctx = { fetch: deps.fetch ?? fetch, now: deps.now };
+      if (targets.includes(t)) await syncOne(deps, t, settings, ctx);
+      else await removeErased(deps, t, settings, ctx);
+      synced++;
+    } catch (err) {
+      error = (err instanceof Error ? err.message : String(err)).slice(0, 1000);
     }
+    await inWorkspace(deps.db, ws, (tx) =>
+      tx
+        .update(audienceSyncs)
+        .set({
+          leaseUntil: null,
+          lastError: error,
+          ...(error ? { lastErrorAt: deps.now() } : { lastSyncAt: deps.now() }),
+        })
+        .where(where(t)),
+    );
   }
   return synced;
 }

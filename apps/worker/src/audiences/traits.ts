@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { identityRules, normaliseId, type Config } from "@olanva/config";
 import { identifiers, inWorkspace, profiles, traitQueryState, traits } from "@olanva/db";
 import { parseDuration } from "@olanva/plugin-kit";
+import { allOf } from "../loop.js";
 import { destinationSettings } from "../settings.js";
 import type { SyncDeps } from "./sync.js";
 
@@ -12,37 +13,40 @@ const ROWS = 100_000;
 // profile makes nothing, so an erased person, whose identifiers are gone, stays gone.
 export async function runTraitQueries(deps: SyncDeps): Promise<number> {
   await deps.versions.refresh();
+  return allOf(deps.versions.workspaces(), (ws) => queryWorkspace(deps, ws));
+}
+
+export async function queryWorkspace(deps: SyncDeps, ws: string): Promise<number> {
   let ran = 0;
-  for (const ws of deps.versions.workspaces()) {
-    const config = deps.versions.latest(ws)!.config;
-    for (const [key, q] of Object.entries(config.traitQueries)) {
-      if (!(await lease(deps, ws, key, parseDuration(q.every)))) continue;
-      const set = (v: Partial<typeof traitQueryState.$inferInsert>) =>
-        inWorkspace(deps.db, ws, (tx) =>
-          tx
-            .update(traitQueryState)
-            .set({ ...v, leaseUntil: null })
-            .where(and(eq(traitQueryState.workspaceId, ws), eq(traitQueryState.query, key))),
-        );
-      try {
-        const d = config.destinations[q.warehouse];
-        const module = d ? deps.catalogue[d.module] : undefined;
-        if (!d || !module?.warehouse?.query) throw new Error(`no warehouse named ${q.warehouse} that answers queries`);
-        const settings = await destinationSettings(deps, ws, module, d);
-        const rows = await module.warehouse.query(q.sql, ROWS, settings, {
-          fetch: deps.fetch ?? fetch,
-          ...(deps.socket && { socket: deps.socket }),
-          now: deps.now,
-        });
-        const matched = await apply(deps, ws, config, key, q.match, rows);
-        await set({ lastRunAt: deps.now(), rows: rows.length, matched, lastError: null });
-        ran++;
-      } catch (err) {
-        await set({
-          lastRunAt: deps.now(),
-          lastError: (err instanceof Error ? err.message : String(err)).slice(0, 1000),
-        });
-      }
+  const config = deps.versions.latest(ws)?.config;
+  if (!config) return 0;
+  for (const [key, q] of Object.entries(config.traitQueries)) {
+    if (!(await lease(deps, ws, key, parseDuration(q.every)))) continue;
+    const set = (v: Partial<typeof traitQueryState.$inferInsert>) =>
+      inWorkspace(deps.db, ws, (tx) =>
+        tx
+          .update(traitQueryState)
+          .set({ ...v, leaseUntil: null })
+          .where(and(eq(traitQueryState.workspaceId, ws), eq(traitQueryState.query, key))),
+      );
+    try {
+      const d = config.destinations[q.warehouse];
+      const module = d ? deps.catalogue[d.module] : undefined;
+      if (!d || !module?.warehouse?.query) throw new Error(`no warehouse named ${q.warehouse} that answers queries`);
+      const settings = await destinationSettings(deps, ws, module, d);
+      const rows = await module.warehouse.query(q.sql, ROWS, settings, {
+        fetch: deps.fetch ?? fetch,
+        ...(deps.socket && { socket: deps.socket }),
+        now: deps.now,
+      });
+      const matched = await apply(deps, ws, config, key, q.match, rows);
+      await set({ lastRunAt: deps.now(), rows: rows.length, matched, lastError: null });
+      ran++;
+    } catch (err) {
+      await set({
+        lastRunAt: deps.now(),
+        lastError: (err instanceof Error ? err.message : String(err)).slice(0, 1000),
+      });
     }
   }
   return ran;

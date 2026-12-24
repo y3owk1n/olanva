@@ -7,9 +7,9 @@ import { checkAlerts } from "./alerts.js";
 import { checkDisk } from "./disk.js";
 import { sendMarks } from "./lead-marks.js";
 import { sendSummaries } from "./summaries.js";
-import { evaluateAudiences } from "./audiences/evaluate.js";
-import { syncAudiences } from "./audiences/sync.js";
-import { runTraitQueries } from "./audiences/traits.js";
+import { evaluateWorkspace } from "./audiences/evaluate.js";
+import { syncWorkspace } from "./audiences/sync.js";
+import { queryWorkspace } from "./audiences/traits.js";
 import {
   env,
   mailerFromEnv,
@@ -19,7 +19,7 @@ import {
   s3FromEnv,
   secretKeyFromEnv,
 } from "./env.js";
-import { every } from "./loop.js";
+import { every, perClient } from "./loop.js";
 import { pruneBlockedHosts, pruneEvents, pruneIngestDedup, pruneRollups } from "./maintenance.js";
 import { expireExports, pollErasures, runPrivacy } from "./privacy.js";
 import { startPulls } from "./sources.js";
@@ -30,10 +30,10 @@ import { applyReceipts } from "./routing/receipts.js";
 import { rateReader } from "./rates.js";
 import { streamLog } from "./log-stream.js";
 import { runReplay } from "./routing/replay.js";
-import { settleRequests } from "./routing/settle.js";
+import { settleWorkspace } from "./routing/settle.js";
 import { routeBatch } from "./routing/router.js";
 import { VersionCache } from "./routing/versions.js";
-import { runWarehouses } from "./warehouse.js";
+import { loadWorkspace } from "./warehouse.js";
 
 const key = secretKeyFromEnv();
 const publicUrl = publicUrlFromEnv();
@@ -60,10 +60,10 @@ const loops = [
   routing,
   startDelivery(deps),
   every("receipts", 5000, async () => void (await applyReceipts(db, systemClock()))),
-  every("late answers", 5 * 60_000, () => settleRequests(deps)),
+  perClient("late answers", versions, 4, (ws) => settleWorkspace(deps, ws), 5 * 60_000),
   every("replay", 2000, () => runReplay({ ...deps, s3, bucket })),
-  // Within B104's 15 minutes for a profile, sooner for events.
-  every("warehouse loads", 60_000, () => runWarehouses({ ...deps, s3, bucket })),
+  // Within B104's 15 minutes for a profile, sooner for events. Few at once, as each holds what it loads in memory.
+  perClient("warehouse loads", versions, 3, (ws) => loadWorkspace({ ...deps, s3, bucket }, ws)),
   every("privacy requests", 2000, () => runPrivacy({ ...deps, s3, bucket })),
   every("erasure status", 3_600_000, () => pollErasures(deps)),
   every("export expiry", 3_600_000, () => expireExports(db)),
@@ -106,9 +106,10 @@ const loops = [
   every("rollup prune", 3_600_000, () => pruneRollups(db, keep.rollups)),
   every("raw log prune", 3_600_000, () => pruneRawLog(s3, bucket, systemClock(), keep.raw)),
   // Each run checks what is due: audiences every 5 minutes, syncs every 15, queries on their schedule.
-  every("audiences", 60_000, () => evaluateAudiences(deps)),
-  every("audience syncs", 60_000, () => syncAudiences(deps)),
-  every("trait queries", 60_000, () => runTraitQueries(deps)),
+  // Two, as each keeps the database busy.
+  perClient("audiences", versions, 2, (ws) => evaluateWorkspace(deps, ws)),
+  perClient("audience syncs", versions, 4, (ws) => syncWorkspace(deps, ws)),
+  perClient("trait queries", versions, 4, (ws) => queryWorkspace(deps, ws)),
   startPulls({ db, now: systemClock, secretKey: key, fetch: out.fetch }),
 ];
 
