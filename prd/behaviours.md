@@ -62,6 +62,8 @@ payload a destination module produces. The tag is the build order step in
   source, event name or identifier.
 - B15 [1] When the collector rejects a batch for one invalid event, the
   browser SDK drops that event and sends the others in its queue.
+- B396 [1] However many events wait, and in whatever language, both SDKs send them in requests small enough for the
+  collector.
 - B14 [1] `olanva workspace create <name>` prints the new workspace id, and
   `olanva source create` prints the source's write key, plus a secret for
   a server source. The secret is shown once and stored only as a hash.

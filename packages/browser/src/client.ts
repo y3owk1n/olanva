@@ -199,12 +199,14 @@ export function createClient(opts: ClientOptions) {
     if (timer === undefined) timer = setTimeout(() => ((timer = undefined), void flush()), delay);
   };
 
+  // In bytes, as the collector counts. A letter outside English takes up to four.
+  const bytesOf = (e: Queued) => new TextEncoder().encode(JSON.stringify(e)).length;
   // Up to MAX_PER_REQUEST events and under maxBytes (the collector takes 500 KB).
   const nextBatch = (from: Queued[], maxBytes = MAX_REQUEST_BYTES) => {
     const out: Queued[] = [];
     let bytes = 0;
     for (const e of from.slice(0, MAX_PER_REQUEST)) {
-      bytes += JSON.stringify(e).length;
+      bytes += bytesOf(e);
       if (out.length > 0 && bytes > maxBytes) break;
       out.push(e);
     }

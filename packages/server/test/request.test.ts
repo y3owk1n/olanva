@@ -112,3 +112,22 @@ test("B20 an event from fromRequest names the page the request came from, and ne
   const node = { headers: { host: "shop.example" }, url: "/thanks?x=1", socket: { remoteAddress: "203.0.113.9" } };
   expect(ol.fromRequest(node).context["page"]).toEqual({ url: "https://shop.example/thanks" });
 });
+
+test("B396 events in any script go in requests the collector takes, however many wait", async () => {
+  const failed: unknown[] = [];
+  const ol = createOlanva({
+    endpoint: c.endpoint,
+    writeKey: c.writeKey,
+    secret: c.secret!,
+    flushAt: 1000,
+    flushInterval: 60_000,
+    onError: (err) => failed.push(err.message),
+  });
+  const ids = Array.from({ length: 150 }, () =>
+    ol.track("Product List Viewed", { names: "\u8dd1\u978b".repeat(2000) }, { userId: "u1" }),
+  );
+  await ol.flush();
+  expect(failed).toEqual([]);
+  const got = new Set((await c.queued()).map((q) => q["messageId"]));
+  expect(ids.filter((id) => !got.has(id))).toEqual([]);
+});

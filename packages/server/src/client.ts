@@ -68,6 +68,15 @@ function headerGetter(req: AnyRequest): (name: string) => string | undefined {
   };
 }
 
+// How many of these go in one request: up to 100, and under the 500 KB the collector takes.
+function fits(queue: Out[]): number {
+  let bytes = 0;
+  const over = queue
+    .slice(0, 100)
+    .findIndex((e) => (bytes += new TextEncoder().encode(JSON.stringify(e)).length + 1) > 450 * 1024);
+  return over === -1 ? 100 : Math.max(over, 1);
+}
+
 export function createOlanva(opts: OlanvaOptions) {
   const flushAt = opts.flushAt ?? 20;
   const interval = opts.flushInterval ?? 1000;
@@ -121,7 +130,7 @@ export function createOlanva(opts: OlanvaOptions) {
     timer = undefined;
     const prev = running ?? Promise.resolve();
     const next = prev.then(async () => {
-      while (queue.length) await send(queue.splice(0, 100));
+      while (queue.length) await send(queue.splice(0, fits(queue)));
     });
     running = next.finally(() => {
       if (running === next) running = undefined;

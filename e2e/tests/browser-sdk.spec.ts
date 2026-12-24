@@ -69,6 +69,18 @@ test("B15 one invalid event is dropped and the rest of the queue is sent", async
     .toEqual([ids[0], ids[2]]);
 });
 
+test("B396 events in any script that piled up while offline all arrive", async ({ page, context }) => {
+  await page.goto(site.origin);
+  await loaded(page);
+  await context.setOffline(true);
+  const ids = await page.evaluate(() => {
+    const f = (window as unknown as { olanva: { track: Call } }).olanva;
+    return Array.from({ length: 90 }, () => f.track("B396 Viewed", { names: "\u8dd1\u978b".repeat(1200) }));
+  });
+  await context.setOffline(false);
+  await expect.poll(async () => (await queued(ids)).length, { timeout: 20_000 }).toBe(90);
+});
+
 test("B170 an event is recorded as through the own-origin path only when the page posts to its own origin", async ({
   page,
 }) => {
