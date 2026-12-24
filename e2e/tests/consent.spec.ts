@@ -190,6 +190,54 @@ test("B55 a withdrawal applies to every event after it on both paths, and to non
   expect(await delivery(last.eventId, "hook")).toMatchObject({ status: "skipped" });
 });
 
+test("B55 a page open in another tab, or brought back by the back button, follows a withdrawal made since", async ({
+  page,
+  context,
+}) => {
+  const said = async (id: string) =>
+    ((await stored([id]))[0]?.body as { context?: { consent?: { purposes?: string[] } } })?.context?.consent?.purposes;
+  await open(page, "/");
+  await ol(page).consent(["analytics"]);
+  const before = await ol(page).track("Signed Up");
+  await expect.poll(() => said(before), { timeout: 10_000 }).toEqual(["necessary", "analytics"]);
+  const other = await context.newPage();
+  await open(other, "/next");
+  await ol(other).consent(["analytics"]);
+  const calls = ph.requests.length;
+  await ol(other).consent([]);
+
+  // No part of the first tab's page runs either.
+  const after = await ol(page).track("Order Completed");
+  await expect.poll(() => said(after), { timeout: 10_000 }).toEqual(["necessary"]);
+  expect((await stored([after]))[0]).toMatchObject({ ephemeral: true });
+  expect(await delivery(after, "hook")).toMatchObject({ status: "skipped" });
+  await page.waitForTimeout(500);
+  expect(ph.requests.length).toBe(calls);
+  // Their yes counts again, though this page heard the same before.
+  await ol(page).consent(["analytics"]);
+  const again = await ol(page).track("Order Completed");
+  await expect.poll(() => said(again), { timeout: 10_000 }).toEqual(["necessary", "analytics"]);
+  await expect.poll(() => ph.requests.length, { timeout: 10_000 }).toBe(calls + 1);
+
+  // Left by a link, and refused on the page after. What happens once it is back runs no part of it.
+  await page.evaluate(() => addEventListener("storage", (e) => e.stopImmediatePropagation(), { capture: true }));
+  await ol(other).consent(["analytics"]);
+  await ol(other).consent([]);
+  await page.evaluate(() => {
+    dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+  const back = await ol(page).track("Order Completed");
+  await expect.poll(() => said(back), { timeout: 10_000 }).toEqual(["necessary"]);
+  expect(ph.requests.length).toBe(calls + 1);
+
+  // A yes the collector never heard isn't gone by.
+  await page.route("**/v1/consent", (r) => r.abort());
+  await ol(page).consent(["analytics"]);
+  const unheard = await ol(page).track("Signed Up");
+  await expect.poll(() => said(unheard), { timeout: 10_000 }).toEqual(["necessary"]);
+});
+
 test("B51 a browser part does not run until its purposes are granted", async ({ page }) => {
   const before = ph.requests.length;
   await open(page, "/");

@@ -20,7 +20,8 @@ import { openPass, passOf } from "./sites.js";
 
 const consentSchema = z.object({
   writeKey: z.string(),
-  purposes: z.array(z.string().max(40)).max(50),
+  // Without them the page asks what was last answered.
+  purposes: z.array(z.string().max(40)).max(50).optional(),
   signals: z
     .record(z.string(), z.unknown())
     .refine((s) => !deeper(s, MAX_DEPTH), "nested too deep")
@@ -50,8 +51,10 @@ export function consentRoutes(app: Hono, deps: Deps): void {
     const { policy, version, families, clicks: kept } = await published(deps, source.workspaceId);
     const domain = domainOf(c, families);
     const now = deps.now().getTime();
-    const purposes = granted(policy, parsed.data.purposes, gpcOn(c));
     const { id, consent, clear, others } = readCookies(c.req.header("cookie"), domain);
+    // B55: a page brought back by the back button, where another may have taken an answer since.
+    if (!parsed.data.purposes) return c.json({ purposes: consent?.p });
+    const purposes = granted(policy, parsed.data.purposes, gpcOn(c));
     for (const v of clear) c.header("set-cookie", v, { append: true });
     const same = consent?.p.join() === purposes.join();
     // The same answer keeps when it was given, wherever it is kept from now on.

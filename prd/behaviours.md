@@ -243,7 +243,8 @@ payload a destination module produces. The tag is the build order step in
 - B54 [4] A browser sending `Sec-GPC: 1` gets the purposes in `gpc.deny`
   removed from its consent state.
 - B55 [4] A withdrawal of a purpose applies to every event collected after
-  it, on both paths, and to no event before it.
+  it, on both paths, and to no event before it. That goes for a page open in another tab too, and for one the back
+  button brings back.
 - B204 [4] A browser event's consent signals (the TC string, the GPP string,
   consent mode state, GPC and the CMP read) reach destinations unchanged
   under `context.consent.signals`. A server event built with `fromRequest`

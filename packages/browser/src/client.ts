@@ -94,6 +94,7 @@ const MAX_BEACON_BYTES = 60 * 1024;
 const MAX_KEPT = 500_000;
 
 const CAMPAIGN_KEY = "ol_campaign";
+const LOOK = "ol_look";
 
 // This tab's visit, for the landing campaign (B215).
 function visit(): Storage | undefined {
@@ -240,8 +241,11 @@ export function createClient(opts: ClientOptions) {
       });
       sending = req.catch(() => undefined);
       const res = await req;
-      if (res.ok) drop = batch;
-      else if (res.status === 400) {
+      if (res.ok) {
+        drop = batch;
+        const told = (await res.json().catch(() => ({}))) as { purposes?: string[] };
+        if (told.purposes && !answering) narrow(told.purposes);
+      } else if (res.status === 400) {
         // One bad event rejects the batch. Drop it alone and send the rest (B15).
         const err = (await res.json().catch(() => ({}))) as { index?: unknown };
         drop = typeof err.index === "number" && batch[err.index] ? [batch[err.index]!] : batch;
@@ -522,32 +526,79 @@ export function createClient(opts: ClientOptions) {
         // offline, the page's own reading stands
       }
       answering = false;
-      answer = { purposes: reply.purposes, signals };
       pass = reply.pass;
       if (reply.anonymousId) from = undefined;
-      // Loaded vendor tags hear each answer, so their own automatic events stop on a withdrawal (B55).
-      for (const d of opts.destinations ?? [])
-        if (loaded.has(d.name))
-          parts()[d.module]?.consent?.(allows(reply.purposes, d.purposes), d.settings, reply.purposes);
-        // B368. One that fails says so on its first event.
-        else if (d.early && allows(reply.purposes, d.purposes)) ready(d, reply.purposes).catch(() => undefined);
-      who = reply.anonymousId
-        ? { anonymousId: reply.anonymousId, ephemeral: false }
-        : { anonymousId: pageId, ephemeral: true };
-      try {
-        if (who.ephemeral) visit()?.removeItem(CAMPAIGN_KEY);
-        else if (landing) visit()?.setItem(CAMPAIGN_KEY, JSON.stringify(landing));
-      } catch {
-        // storage full or blocked, later pages carry only their own campaign
-      }
-      for (const meet of meeting) attempt(() => meet(visitorId()));
-      const waiting = held;
-      held = [];
-      for (const e of waiting) release(e);
-      if (queue.length) schedule(0);
+      take(reply.purposes, signals, reply.anonymousId);
+      letGo();
     });
     return deciding;
   }
+  function take(purposes: string[], signals: Props, anonymousId: string | null) {
+    const less = answer?.purposes.some((p) => !purposes.includes(p));
+    answer = { purposes, signals };
+    // The site's other tabs are told to look, and nothing of it is kept.
+    if (less)
+      try {
+        store?.setItem(LOOK, "1");
+        store?.removeItem(LOOK);
+      } catch {
+        // storage full or blocked, they hear it with their next batch
+      }
+    // Loaded vendor tags hear each answer, so their own automatic events stop on a withdrawal (B55).
+    for (const d of opts.destinations ?? [])
+      if (loaded.has(d.name)) parts()[d.module]?.consent?.(allows(purposes, d.purposes), d.settings, purposes);
+      // B368. One that fails says so on its first event.
+      else if (d.early && allows(purposes, d.purposes)) ready(d, purposes).catch(() => undefined);
+    who = anonymousId ? { anonymousId, ephemeral: false } : { anonymousId: pageId, ephemeral: true };
+    try {
+      if (who.ephemeral) visit()?.removeItem(CAMPAIGN_KEY);
+      else if (landing) visit()?.setItem(CAMPAIGN_KEY, JSON.stringify(landing));
+    } catch {
+      // storage full or blocked, later pages carry only their own campaign
+    }
+    for (const meet of meeting) attempt(() => meet(visitorId()));
+  }
+  function letGo() {
+    const waiting = held;
+    held = [];
+    for (const e of waiting) release(e);
+    if (queue.length) schedule(0);
+  }
+  // B55: withdrawn on another page since. Never widened, as only an answer given here does that.
+  function narrow(now: string[]) {
+    const left = answer?.purposes.filter((p) => now.includes(p));
+    if (!left || left.length === answer!.purposes.length) return;
+    chosen = [left, answer!.signals];
+    // Asked again, the person's yes counts, though this page has heard the same before.
+    if (rules.adapter.adapter === "api") last = "";
+    take(left, answer!.signals, left.includes(rules.identity.purpose) && !who.ephemeral ? who.anonymousId : null);
+  }
+  // What happens from here on waits until the latest answer is known.
+  const look = () => {
+    if (!answer) return;
+    answering = true;
+    deciding = deciding.then(async () => {
+      answering = true;
+      let now: string[] | undefined;
+      try {
+        const res = await fetch(consentUrl, {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "text/plain" },
+          body: JSON.stringify({ writeKey: opts.writeKey }),
+        });
+        if (res.ok) now = ((await res.json()) as { purposes?: string[] }).purposes;
+      } catch {
+        // offline, what the page knew stands
+      }
+      answering = false;
+      if (now) narrow(now);
+      letGo();
+    });
+  };
+  addEventListener("storage", (e) => e.key === LOOK && e.newValue && look());
+  // Brought back by the back button as it was left, with nothing loaded again.
+  addEventListener("pageshow", (e) => e.persisted && look());
   // With no banner the page's own grant is the answer, and says so for the checklist (B170).
   if (rules.adapter.adapter === "none") void decide(rules.adapter.granted, { cmp: "none" });
   else if (rules.adapter.adapter !== "api") watchCmp(rules, (purposes, signals) => void decide(purposes, signals));

@@ -63,6 +63,7 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
           deriveEventId(source.workspaceId, event.type === "track" ? String(event["event"]) : event.type, dedupKey),
       });
   }
+  let purposes: string[] | undefined;
   await enqueue(
     deps,
     source,
@@ -70,11 +71,11 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
     source.type === "browser"
       ? {
           ownOrigin: c.req.header("sec-fetch-site") === "same-origin",
-          says: (list) => fromBrowser(deps, c, source, list),
+          says: async (list) => void (purposes = await fromBrowser(deps, c, source, list)),
         }
       : {},
   );
-  return c.json({ ok: true });
+  return c.json({ ok: true, ...(purposes && { purposes }) });
 }
 
 // B364: a visitor's clock can be wrong by days, and an ad tool refuses what seems too old or hasn't

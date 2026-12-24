@@ -27,8 +27,13 @@ export const withGpc = (policy: Policy, signals: Record<string, any> = {}) => ({
 
 // A browser batch: GPC applied to each event's consent (B54), and the session and click ids
 // of the identity cookie on the events that carry its id (B6, B10). The response refreshes
-// the cookie (B5).
-export async function fromBrowser(deps: Deps, c: Context, source: Source, events: (Event & { messageId: string })[]) {
+// the cookie (B5). Returns the visitor's latest answer when the page still goes by an older, wider one.
+export async function fromBrowser(
+  deps: Deps,
+  c: Context,
+  source: Source,
+  events: (Event & { messageId: string })[],
+): Promise<string[] | undefined> {
   const { policy, families } = await published(deps, source.workspaceId);
   const gpc = gpcOn(c);
   const domain = domainOf(c, families);
@@ -46,6 +51,7 @@ export async function fromBrowser(deps: Deps, c: Context, source: Source, events
     ...(Object.keys(cookies).length && { cookies }),
   };
   const country = countryOf((n) => c.req.header(n), ip);
+  let narrower: string[] | undefined;
   // Events are otherwise kept as sent (B2).
   for (const e of events) {
     if (Object.keys(request).length) e.context = { ...request, ...(e.context as object) };
@@ -57,7 +63,12 @@ export async function fromBrowser(deps: Deps, c: Context, source: Source, events
     const ctx = e.context as Record<string, any> | undefined;
     if (Array.isArray(ctx?.["consent"]?.purposes)) {
       const { at: _, ...c } = ctx!["consent"];
-      const purposes = granted(policy, c.purposes, gpc);
+      const said = granted(policy, c.purposes, gpc);
+      // B55: withdrawn since, on another page. One in another tab, or brought back by the back button, still
+      // says what was so when it loaded. A yes that never got here waits for the next page, which says it again.
+      const since = consent && !(Date.parse(e.timestamp ?? "") < consent.t) ? consent.p : said;
+      const purposes = said.filter((p) => since.includes(p));
+      if (purposes.length < said.length) narrower = since;
       // When the visitor gave this answer, from ol_consent, so a CMP replaying a stored answer on
       // a later page does not outdate a newer choice made elsewhere (D31).
       const at = consent && consent.p.join() === purposes.join() ? new Date(consent.t).toISOString() : undefined;
@@ -70,11 +81,12 @@ export async function fromBrowser(deps: Deps, c: Context, source: Source, events
     // visitor (B5, B134). Other clients keep their own ids.
     else if (ctx?.["consent"] && e.anonymousId && !ctx["ephemeral"]) e.context = { ...ctx, ephemeral: true };
   }
-  if (!seen) return;
+  if (!seen) return narrower;
   c.header("set-cookie", idCookie(seen, domain), { append: true });
   // Moved from the host alone to the shared domain. Another id there waits for the page's next answer,
   // which joins the two, and the consent kept there is moved then too.
   if (!others.length) for (const v of clear) if (v.startsWith("ol_id=")) c.header("set-cookie", v, { append: true });
+  return narrower;
 }
 
 // B315: whose events count for nothing: a crawler, a monitor or a script, which has no money to spend,
