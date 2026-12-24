@@ -16,7 +16,7 @@ import { money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { showError, useWorkspace } from "@/lib/workspace";
 import { Period } from "@/pages/ad-costs/period";
-import { textOf } from "@/lib/spreadsheet";
+import { chosen, sheetOf } from "@/lib/spreadsheet";
 import { Bars, days, lastMonth, named } from "@/pages/ad-costs/shared";
 
 export type { CostPreview as Preview } from "@olanva/api-types";
@@ -84,8 +84,8 @@ export function FromFile({ platform, close }: { platform: string; close: () => v
   }
   async function choose(f: File | undefined) {
     if (!f) return;
-    if (/\.xlsx?$/i.test(f.name)) return setProblem("That's an Excel file. Save it as CSV first, then drop it here.");
-    const next = { name: f.name, text: await textOf(f) };
+    const next = await sheetOf(f).catch((err: Error) => setProblem(err.message));
+    if (!next) return;
     setFile(next);
     setPreview(undefined);
     setAsked({});
@@ -179,7 +179,7 @@ export function FromFile({ platform, close }: { platform: string; close: () => v
           accept=".csv,.tsv,.txt,text/csv"
           aria-label="CSV file"
           className="sr-only"
-          onChange={(e) => void choose(e.currentTarget.files?.[0])}
+          onChange={(e) => void choose(chosen(e))}
         />
       </label>
 

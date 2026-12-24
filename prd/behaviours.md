@@ -651,7 +651,7 @@ payload a destination module produces. The tag is the build order step in
 - B188 [8] A CSV import maps columns to identifiers, traits or event fields,
   previews the first 100 rows with `validate` issues, and imports only after
   the marketer confirms. A file is read as Excel and other tools save it, with commas, semicolons or
-  tabs, and accents however they are written. One cut off partway says how far it got, and the same
+  tabs, and accents however they are written. A file that isn't one is told apart. One cut off partway says how far it got, and the same
   file again brings in the rest without counting any twice.
 - B270 [8] An amount in a file is read as the file writes it, with a point or a
   comma for cents and any number of decimals. A date such as 03/04/2026 is

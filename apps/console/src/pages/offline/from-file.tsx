@@ -1,4 +1,3 @@
-import { namesOf } from "@olanva/files/table";
 import { keptClicks } from "@olanva/platforms";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck, Download, FileSpreadsheet, TriangleAlert, Upload } from "lucide-react";
@@ -15,7 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { call } from "@/lib/api";
 import { count, plural } from "@/lib/format";
 import { money } from "@/lib/insights";
-import { textOf } from "@/lib/spreadsheet";
+import { chosen, type Sheet, sheetOf } from "@/lib/spreadsheet";
 import { cn } from "@/lib/utils";
 import { showError, useWorkspace } from "@/lib/workspace";
 import {
@@ -73,7 +72,7 @@ export function FromFile({ close }: { close: () => void }) {
   const qc = useQueryClient();
   const usual = useUsual();
   const purposes = usePurposes();
-  const [file, setFile] = useState<{ name: string; text: string; columns: string[] }>();
+  const [file, setFile] = useState<Sheet>();
   const [over, setOver] = useState(false);
   const [place, setPlace] = useState<Place>();
   const [event, setEvent] = useState(usual.event);
@@ -93,8 +92,9 @@ export function FromFile({ close }: { close: () => void }) {
 
   async function choose(f: File | undefined) {
     if (!f) return;
-    const text = await textOf(f);
-    const columns = namesOf(text).filter(Boolean);
+    const next = await sheetOf(f).catch((err: Error) => setProblem(err.message));
+    if (!next) return;
+    const { columns } = next;
     if (columns.length < 2)
       return setProblem("That doesn't look like a CSV file. In Excel or Google Sheets, save it as CSV first.");
     const taken = new Set<string>();
@@ -104,7 +104,7 @@ export function FromFile({ close }: { close: () => void }) {
       if (c) taken.add((guess[r.id] = c));
     }
     setClick(keptClicks.find((k) => guess.click?.toLowerCase().includes(k.id))?.id ?? "gclid");
-    setFile({ name: f.name, text, columns });
+    setFile(next);
     setRoles(guess);
     setDates(undefined);
     setAsked("");
@@ -239,7 +239,7 @@ export function FromFile({ close }: { close: () => void }) {
             accept=".csv,.tsv,.txt,text/csv"
             aria-label="CSV file"
             className="sr-only"
-            onChange={(e) => void choose(e.currentTarget.files?.[0])}
+            onChange={(e) => void choose(chosen(e))}
           />
         </label>
         {!file && (

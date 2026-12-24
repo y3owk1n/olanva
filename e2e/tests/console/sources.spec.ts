@@ -427,6 +427,24 @@ test("B188 a marketer maps a CSV file's columns, previews its rows with their is
   await page.getByRole("button", { name: "Import 2 rows" }).click();
   await expect(page.getByText("2 rows imported, 1 skipped.")).toBeVisible();
 
+  // Excel's own file is told apart, whatever it is called, and the one there stays.
+  const picker = page.getByLabel("CSV file");
+  await picker.setInputFiles({ name: "orders.csv", mimeType: "text/csv", buffer: Buffer.from("PK\x03\x04zip") });
+  await expect(page.getByText("That's not a CSV file yet.")).toBeVisible();
+  await expect(page.getByText("people.csv")).toBeVisible();
+  // Rows that are events: the guesses follow, and what was changed by hand stays.
+  const orders = "PK,Order id,Email,Colour,Till\n1,T-1,cy@shop.example,red,2\n";
+  await picker.setInputFiles({ name: "orders.csv", mimeType: "text/csv", buffer: Buffer.from(orders) });
+  // Not held on to, so the same file can be chosen again once it is put right.
+  await expect(picker).toHaveValue("");
+  await page.getByLabel("What Till holds").click();
+  await page.getByRole("option", { name: "Leave out" }).click();
+  await expect(page.getByLabel("What Order id holds")).toHaveText("Trait");
+  await page.getByRole("radio", { name: "An event a person did" }).click();
+  await expect(page.getByLabel("What Order id holds")).toHaveText("Row id");
+  await expect(page.getByLabel("What Colour holds")).toHaveText("Property");
+  await expect(page.getByLabel("What Till holds")).toHaveText("Leave out");
+
   await app.work();
   const profile = await page.request.get(`${app.url}/api/v1/w/${ws}/profiles?email=ann@shop.example`);
   expect((await profile.json()).profile.traits.plan.value).toBe("gold");

@@ -1,13 +1,12 @@
 import type { ImportDone as Done, ImportPreview as Preview } from "@olanva/api-types";
 import { useState } from "react";
 import { Link } from "react-router";
-import { namesOf } from "@olanva/files/table";
 import { DEFAULT_CONSENT, type ConsentItem } from "@olanva/consent";
 import { ArrowLeft, CircleCheck, TriangleAlert, Upload } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -16,7 +15,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PageHeader } from "@/app/shell";
 import { DayOrderAsk, type DayOrder } from "@/components/day-order";
 import { call } from "@/lib/api";
-import { textOf } from "@/lib/spreadsheet";
+import { count, plural } from "@/lib/format";
+import { chosen, type Sheet, sheetOf } from "@/lib/spreadsheet";
 import { Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
 type Kind =
@@ -87,11 +87,14 @@ function guess(column: string, type: "identify" | "track"): { kind: Kind; name: 
   return { kind, name: kind === "consent" ? "marketing" : slug(column) };
 }
 
+const guesses = (columns: string[], type: "identify" | "track") =>
+  Object.fromEntries(columns.map((c) => [c, guess(c, type)]));
+
 // B188: a CSV mapped column by column, previewed, then imported on confirm.
 export function ImportPage() {
   const { path } = useWorkspace();
   const draft = useDraft();
-  const [file, setFile] = useState<{ name: string; text: string; columns: string[] }>();
+  const [file, setFile] = useState<Sheet>();
   const [type, setType] = useState<"identify" | "track">("identify");
   const [map, setMap] = useState<Record<string, { kind: Kind; name: string }>>({});
   const [event, setEvent] = useState("");
@@ -102,6 +105,7 @@ export function ImportPage() {
   const [dates, setDates] = useState<DayOrder>();
   const [asked, setAsked] = useState("");
   const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
 
   if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
   const known = ((draft.data?.config.consent as ConsentItem | undefined) ?? DEFAULT_CONSENT).purposes;
@@ -126,14 +130,28 @@ export function ImportPage() {
 
   async function choose(f: File | undefined) {
     if (!f) return;
-    const text = await textOf(f);
-    const columns = namesOf(text).filter(Boolean);
-    setFile({ name: f.name, text, columns });
-    setMap(Object.fromEntries(columns.map((c) => [c, guess(c, type)])));
+    const next = await sheetOf(f).catch((err: Error) => setProblem(err.message));
+    if (!next) return;
+    setProblem("");
+    setFile(next);
+    setMap(guesses(next.columns, type));
     setPreview(undefined);
     setDone(undefined);
     setDates(undefined);
     setAsked("");
+  }
+  // What a column most likely holds hangs on what a row is. Those changed by hand stay as they were put.
+  function rowsAre(next: typeof type) {
+    const [before, now] = [type, next].map((t) => guesses(file?.columns ?? [], t));
+    changed(setType)(next);
+    setMap(
+      Object.fromEntries(
+        Object.entries(map).map(([c, t]) => [
+          c,
+          t.kind === before![c]?.kind && t.name === before![c]?.name ? now![c]! : t,
+        ]),
+      ),
+    );
   }
   function look(order = dates) {
     setDates(order);
@@ -165,7 +183,7 @@ export function ImportPage() {
   return (
     <>
       <Link
-        to="../settings?tab=sources"
+        to="../sources"
         relative="path"
         className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
@@ -184,7 +202,7 @@ export function ImportPage() {
                 <span className="text-sm font-medium">{file ? file.name : "Choose a CSV file"}</span>
                 <span className="text-sm text-muted-foreground">
                   {file
-                    ? `${file.columns.length} columns. Choose another to replace it.`
+                    ? `${plural(file.columns.length, "column")}. Choose another to replace it.`
                     : "The first line names the columns. Up to 100,000 rows."}
                 </span>
                 <input
@@ -193,16 +211,17 @@ export function ImportPage() {
                   accept=".csv,.tsv,.txt,text/csv"
                   aria-label="CSV file"
                   className="sr-only"
-                  onChange={(e) => void choose(e.currentTarget.files?.[0])}
+                  onChange={(e) => void choose(chosen(e))}
                 />
               </label>
+              {problem && <FieldError>{problem}</FieldError>}
             </Field>
             <Field>
               <FieldLabel id="type-label">Each row is</FieldLabel>
               <RadioGroup
                 aria-labelledby="type-label"
                 value={type}
-                onValueChange={(v) => changed(setType)(v as typeof type)}
+                onValueChange={(v) => rowsAre(v as typeof type)}
                 className="gap-2.5"
               >
                 {(
@@ -350,7 +369,15 @@ export function ImportPage() {
         )}
 
         {preview && (
-          <Step n={3} id="preview" title={`Check the first ${Math.min(100, preview.total)} of ${preview.total} rows`}>
+          <Step
+            n={3}
+            id="preview"
+            title={
+              preview.total > 100
+                ? `Check the first 100 of ${count(preview.total)} rows`
+                : `Check ${plural(preview.total, "row")}`
+            }
+          >
             {asked && !done && (
               <div className="mb-4">
                 <DayOrderAsk sample={asked} value={dates} onChange={look} />
@@ -404,7 +431,7 @@ export function ImportPage() {
               <Alert className="mt-4 border-flow/40 bg-flow-soft">
                 <CircleCheck className="text-flow" />
                 <AlertTitle>
-                  {done.imported} rows imported{done.skipped ? `, ${done.skipped} skipped` : ""}.
+                  {plural(done.imported, "row")} imported{done.skipped ? `, ${count(done.skipped)} skipped` : ""}.
                 </AlertTitle>
                 <AlertDescription>They reach profiles and destinations within a minute.</AlertDescription>
               </Alert>
@@ -414,7 +441,7 @@ export function ImportPage() {
                   disabled={busy || !!preview.ask || preview.total === preview.blocked}
                   onClick={() => void run<Done>("/imports", { confirmed: true }, setDone)}
                 >
-                  Import {preview.total - preview.blocked} rows
+                  Import {plural(preview.total - preview.blocked, "row")}
                 </Button>
               </div>
             )}
