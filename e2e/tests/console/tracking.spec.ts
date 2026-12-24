@@ -148,8 +148,7 @@ test("B63 an event's page says what it should carry, and tracking lists what bro
   await page.getByRole("button", { name: /^Someone buys/ }).click();
   await page.getByRole("button", { name: "Decide later" }).click();
   await page.getByLabel("Detail", { exact: true }).fill("revenue");
-  await page.getByLabel("Kind", { exact: true }).click();
-  await page.getByRole("option", { name: "Number", exact: true }).click();
+  await choose(page, page.getByLabel("Kind", { exact: true }), "Number");
   await page.getByRole("button", { name: "Add detail" }).click();
   await expect(page.getByRole("table", { name: "Order Completed details" })).toContainText("revenue");
   await page.getByLabel("When something is missing or wrong").click();
