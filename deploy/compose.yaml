@@ -21,7 +21,7 @@ x-healthy: &healthy
   start_period: 30s
 
 x-app: &app
-  image: ${OLANVA_IMAGE:-ghcr.io/y3owk1n/olanva:0.1.0} # x-release-please-version
+  image: ${OLANVA_IMAGE:-ghcr.io/y3owk1n/olanva:0.2.0} # x-release-please-version
   restart: unless-stopped
   environment:
     DATABASE_URL: postgres://olanva@postgres:5432/olanva
