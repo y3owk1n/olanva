@@ -22,7 +22,7 @@ async function draftDestination(deps: ApiDeps, tx: Tx, ws: string, name: string)
   const dest = config.destinations[name];
   if (!dest) throw new ApiError(404, `no destination ${name}`);
   const module = deps.catalogue[dest.module];
-  if (!module?.server) throw new ApiError(400, `no destination module ${dest.module}`);
+  if (!module) throw new ApiError(400, `no destination module ${dest.module}`);
   let secrets: Record<string, string> = {};
   if (dest.connection) {
     const conn = await savedConnection(tx, ws, dest.connection);
