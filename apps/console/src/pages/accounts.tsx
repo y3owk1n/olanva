@@ -135,7 +135,9 @@ function People({ me }: { me: string }) {
               <TableHead>Workspaces</TableHead>
               <TableHead>Signs in with</TableHead>
               <TableHead>Last here</TableHead>
-              <TableHead className="w-12 pr-3" />
+              <TableHead className="w-12 pr-3">
+                <span className="sr-only">More</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

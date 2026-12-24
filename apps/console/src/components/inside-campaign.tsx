@@ -22,7 +22,7 @@ export function InsideCampaign({ r, p, asked }: { r: Campaign; p: Performance; a
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="print:hidden">
       <CollapsibleTrigger
-        aria-label={`Ads in ${r.campaign}`}
+        aria-label={`${open ? "Hide its ads" : "See its ads"}, ${r.campaign}`}
         className="group/ads inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         <ChevronRight className="size-3.5 transition-transform group-data-[state=open]/ads:rotate-90" />

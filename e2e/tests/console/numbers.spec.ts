@@ -517,7 +517,7 @@ test("B335 a marketer tests two pages behind one link, and keeps the better one"
     await page.setViewportSize({ width, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
-  await run.getByRole("button", { name: "Keep shop.example/spring-2" }).click();
+  await run.getByRole("button", { name: "Keep this page, shop.example/spring-2" }).click();
   await page.getByRole("button", { name: "Keep this page", exact: true }).last().click();
   await expect(run).toContainText("Ended");
   await expect(run).toContainText("kept");
@@ -813,7 +813,7 @@ test("B382 a marketer opens a campaign to see which ad pays for itself", async (
   });
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/performance`);
-  await page.getByRole("button", { name: "Ads in spring" }).click();
+  await page.getByRole("button", { name: "See its ads, spring" }).click();
   const ads = page.getByRole("list", { name: "spring, by ad" }).getByRole("listitem");
   await expect(ads.nth(0)).toContainText("Carousel");
   await expect(ads.nth(0)).toContainText("4.0x");

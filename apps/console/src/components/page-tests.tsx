@@ -141,7 +141,12 @@ export function PageTests() {
                       action="Keep this page"
                       onConfirm={() => end(t, k)}
                     >
-                      <Button variant="outline" size="sm" className="mt-3" aria-label={`Keep ${bare(x.url)}`}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mt-3"
+                        aria-label={`Keep this page, ${bare(x.url)}`}
+                      >
                         Keep this page
                       </Button>
                     </Confirm>

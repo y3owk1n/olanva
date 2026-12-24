@@ -177,7 +177,7 @@ test("B114 B118 B222 a marketer builds an audience, counts it before saving, and
   await app.audiences();
   await page.reload();
   // B222: the count opens who is in it, and each person opens their profile.
-  await page.getByRole("button", { name: /^See the 2 members of Repeat buyers, counted/ }).click();
+  await page.getByRole("button", { name: /^2 members, .*See who is in Repeat buyers$/ }).click();
   const members = page.getByRole("list", { name: "Members of Repeat buyers" });
   await expect(members.getByRole("link")).toHaveText([/u-max|jo@shop\.example/, /u-max|jo@shop\.example/]);
   await members.getByRole("link", { name: /jo@shop\.example/ }).click();

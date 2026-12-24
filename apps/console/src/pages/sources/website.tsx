@@ -340,6 +340,7 @@ export function WebsiteSetup({ source }: { source: Source }) {
             <div className="relative mt-2">
               <pre
                 aria-label="Tag"
+                tabIndex={0}
                 className="overflow-x-auto rounded-lg bg-muted/60 py-3 pr-12 pl-3 font-mono text-xs leading-relaxed text-foreground"
               >
                 {source.tag}

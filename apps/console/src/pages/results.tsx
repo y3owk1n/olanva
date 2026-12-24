@@ -182,7 +182,9 @@ function Brands({
                 </TableHead>
               </>
             )}
-            <TableHead className="w-0 p-0 pr-2" />
+            <TableHead className="w-0 p-0 pr-2">
+              <span className="sr-only">Open</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

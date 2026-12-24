@@ -166,7 +166,7 @@ export function AudiencesPage() {
                                 <button
                                   type="button"
                                   className="group rounded-md px-1 text-right outline-none max-sm:-ml-1 max-sm:text-left focus-visible:ring-2 focus-visible:ring-ring"
-                                  aria-label={`See the ${count(live.size)} ${live.size === 1 ? "member" : "members"} of ${a.name}, counted ${ago(live.evaluatedAt)}`}
+                                  aria-label={`${count(live.size)} ${live.size === 1 ? "member" : "members"}, ${ago(live.evaluatedAt)}. See who is in ${a.name}`}
                                 >
                                   <p className="font-display text-2xl leading-none font-semibold underline-offset-4 group-hover:underline">
                                     {count(live.size)}

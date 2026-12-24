@@ -111,7 +111,9 @@ export function Rules({
             <TableHead>Event</TableHead>
             <TableHead>Sent</TableHead>
             <TableHead>Arrives as</TableHead>
-            <TableHead className="w-0" />
+            <TableHead className="w-0">
+              <span className="sr-only">More</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -286,7 +288,9 @@ export function ChosenEvents({
             <TableRow>
               <TableHead>Event</TableHead>
               <TableHead>Arrives as</TableHead>
-              <TableHead className="w-0" />
+              <TableHead className="w-0">
+                <span className="sr-only">More</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
