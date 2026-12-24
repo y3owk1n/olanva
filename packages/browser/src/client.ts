@@ -9,7 +9,7 @@ import { onPage } from "./navigation.js";
 import { arrived, carry } from "./sites.js";
 import { fillVisitorFields } from "./visitor-field.js";
 
-export const VERSION = "0.2.1"; // x-release-please-version
+export const VERSION = "0.3.0"; // x-release-please-version
 
 export type ClientOptions = {
   writeKey: string;

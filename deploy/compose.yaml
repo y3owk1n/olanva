@@ -27,7 +27,7 @@ x-logging: &logging
   options: { max-size: 10m, max-file: "5" }
 
 x-app: &app
-  image: ${OLANVA_IMAGE:-ghcr.io/y3owk1n/olanva:0.2.1} # x-release-please-version
+  image: ${OLANVA_IMAGE:-ghcr.io/y3owk1n/olanva:0.3.0} # x-release-please-version
   restart: unless-stopped
   logging: *logging
   environment: &settings
