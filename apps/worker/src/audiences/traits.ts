@@ -29,7 +29,11 @@ export async function runTraitQueries(deps: SyncDeps): Promise<number> {
         const module = d ? deps.catalogue[d.module] : undefined;
         if (!d || !module?.warehouse?.query) throw new Error(`no warehouse named ${q.warehouse} that answers queries`);
         const settings = await destinationSettings(deps, ws, module, d);
-        const rows = await module.warehouse.query(q.sql, ROWS, settings, { fetch: deps.fetch ?? fetch, now: deps.now });
+        const rows = await module.warehouse.query(q.sql, ROWS, settings, {
+          fetch: deps.fetch ?? fetch,
+          ...(deps.socket && { socket: deps.socket }),
+          now: deps.now,
+        });
         const matched = await apply(deps, ws, config, key, q.match, rows);
         await set({ lastRunAt: deps.now(), rows: rows.length, matched, lastError: null });
         ran++;

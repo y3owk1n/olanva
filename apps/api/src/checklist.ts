@@ -238,10 +238,10 @@ export async function evaluate(tx: Tx, ws: string, now: Date, catalogue: ApiDeps
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-async function detect(origin: string | undefined): Promise<Platform | undefined> {
+async function detect(origin: string | undefined, doFetch: typeof fetch): Promise<Platform | undefined> {
   if (!origin || !/^https?:\/\//.test(origin)) return undefined;
   try {
-    const res = await fetch(origin, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(3000) });
+    const res = await doFetch(origin, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(3000) });
     return detectPlatform(res.headers);
   } catch {
     return undefined;
@@ -273,7 +273,7 @@ export function checklistRoutes(deps: ApiDeps) {
         .from(sources)
         .where(and(eq(sources.workspaceId, m.workspaceId), isNull(sources.removedAt), eq(sources.type, "browser"))),
     );
-    const platform = b.platform ?? (await detect(site[0]?.origins[0]));
+    const platform = b.platform ?? (await detect(site[0]?.origins[0], deps.fetch ?? fetch));
     const token = randomBytes(24).toString("base64url");
     const now = deps.now();
     const expiresAt = new Date(now.getTime() + LINK_DAYS * 24 * HOUR);

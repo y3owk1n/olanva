@@ -1,7 +1,7 @@
 import type { Auth, Sso } from "@olanva/auth";
 import type { IpOptions } from "@olanva/cookies";
 import { CAN, type Db, type Role, type Tx } from "@olanva/db";
-import type { DestinationModule } from "@olanva/plugin-kit";
+import type { DestinationModule, SendContext } from "@olanva/plugin-kit";
 import type { Loaded, PluginIndex } from "@olanva/plugins";
 import type { Remember } from "./remember.js";
 import type { Tail } from "./tail.js";
@@ -32,8 +32,9 @@ export type ApiDeps = {
   metricsToken?: string;
   // How often an open live view asks whether its viewer may still see it. 10 seconds by default.
   recheckMs?: number;
-  // For test sends to vendors (B127). Tests replace it.
+  // How what was typed in the console is reached (B390). Tests replace it.
   fetch?: typeof fetch;
+  socket?: SendContext["socket"];
   // OLANVA_ROLLUP_DAYS, the longest window an audience rule may use (B117). 90 by default.
   rollupDays?: number;
   // The plugins this process has loaded (D30), kept in step (B235).

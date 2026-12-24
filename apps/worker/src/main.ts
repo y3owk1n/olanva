@@ -9,7 +9,7 @@ import { sendSummaries } from "./summaries.js";
 import { evaluateAudiences } from "./audiences/evaluate.js";
 import { syncAudiences } from "./audiences/sync.js";
 import { runTraitQueries } from "./audiences/traits.js";
-import { env, mailerFromEnv, publicUrlFromEnv, s3FromEnv, secretKeyFromEnv } from "./env.js";
+import { env, mailerFromEnv, outgoingFromEnv, publicUrlFromEnv, s3FromEnv, secretKeyFromEnv } from "./env.js";
 import { every } from "./loop.js";
 import { pruneEvents, pruneIngestDedup, pruneRollups } from "./maintenance.js";
 import { expireExports, pollErasures, runPrivacy } from "./privacy.js";
@@ -28,6 +28,7 @@ import { runWarehouses } from "./warehouse.js";
 
 const key = secretKeyFromEnv();
 const publicUrl = publicUrlFromEnv();
+const out = outgoingFromEnv();
 const retentionDays = Number(process.env["OLANVA_EVENT_RETENTION_DAYS"] ?? 90);
 const rollupDays = Number(process.env["OLANVA_ROLLUP_DAYS"] ?? 90);
 const rawDays = Number(process.env["OLANVA_RAW_RETENTION_DAYS"] ?? 90);
@@ -38,7 +39,7 @@ await plugins.sync();
 plugins.watch();
 const versions = new VersionCache(db);
 await versions.refresh();
-const deps = { db, versions, catalogue, now: systemClock, secretKey: key };
+const deps = { db, versions, catalogue, now: systemClock, secretKey: key, ...out };
 const mail = mailerFromEnv();
 
 const s3 = s3FromEnv();
@@ -65,6 +66,7 @@ const loops = [
       now: systemClock,
       secretKey: key,
       publicUrl,
+      fetch: out.fetch,
       ...(mail ? { mail } : {}),
     }),
   ),
@@ -73,7 +75,7 @@ const loops = [
     5 * 60_000,
     rateReader({ db, now: systemClock, url: process.env["OLANVA_RATES_URL"] || undefined }),
   ),
-  every("security log", 5000, () => streamLog({ db, now: systemClock, secretKey: key })),
+  every("security log", 5000, () => streamLog({ db, now: systemClock, secretKey: key, fetch: out.fetch })),
   every("marked leads", 15_000, () => sendMarks({ db, now: systemClock })),
   every(
     "weekly summaries",
@@ -84,6 +86,7 @@ const loops = [
         now: systemClock,
         secretKey: key,
         publicUrl,
+        fetch: out.fetch,
         ...(mail ? { mail } : {}),
       })),
   ),
@@ -95,7 +98,11 @@ const loops = [
   every("audiences", 60_000, () => evaluateAudiences(deps)),
   every("audience syncs", 60_000, () => syncAudiences(deps)),
   every("trait queries", 60_000, () => runTraitQueries(deps)),
-  every("source pulls", 60_000, async () => void (await pullSources({ db, now: systemClock, secretKey: key }))),
+  every(
+    "source pulls",
+    60_000,
+    async () => void (await pullSources({ db, now: systemClock, secretKey: key, fetch: out.fetch })),
+  ),
 ];
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

@@ -36,6 +36,8 @@ export async function sendLog(
     const said = (await res.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 200);
     return { ok: false, why: `it answered ${res.status}${said ? `: ${said}` : ""}` };
   } catch (err) {
+    // B390: it says what to do about it.
+    if ((err as Error).name === "PrivateAddress") return { ok: false, why: (err as Error).message };
     const cause = (err as { cause?: { code?: string } }).cause?.code;
     return {
       ok: false,

@@ -1,6 +1,7 @@
 import { S3Client } from "@aws-sdk/client-s3";
 import { createTransport } from "nodemailer";
 import { address, secretKey } from "@olanva/config";
+import { outgoing, type Outgoing } from "@olanva/outgoing";
 import type { Mailer } from "./alerts.js";
 
 export function env(name: string): string {
@@ -44,6 +45,16 @@ export function mailerFromEnv(): Mailer | undefined {
   return async (to, subject, text, html) => {
     await transport.sendMail({ from, to, subject, text, ...(html && { html }) });
   };
+}
+
+// B390: how what was typed in the console is reached.
+export function outgoingFromEnv(): Outgoing {
+  try {
+    return outgoing(process.env["OLANVA_PRIVATE_HOSTS"]);
+  } catch (err) {
+    process.stderr.write(`${(err as Error).message}\n`);
+    process.exit(1);
+  }
 }
 
 export function secretKeyFromEnv(): Buffer {

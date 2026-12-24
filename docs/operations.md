@@ -39,6 +39,11 @@ docker compose exec -T postgres pg_restore -U olanva -d olanva --clean --if-exis
 docker compose up -d
 ```
 
+### From 0.2
+
+Olanva no longer sends to a private address. If a webhook, a warehouse, a self-hosted tool or a site you connected is on the
+same server or network, [name it in `.env`](#a-tool-on-your-own-network) before you upgrade.
+
 ### From 0.1.0
 
 That was a clone, with its keys in `deploy/.env`. Back up that file and Postgres, then:
@@ -51,6 +56,18 @@ docker compose run --rm setup && docker compose up -d
 
 This once, the database restarts too, so collecting pauses for longer. Your `.env` still works, and the keys in it are
 kept from then on. To leave the clone, move `.env` to a new folder and upgrade there as above.
+
+## A tool on your own network
+
+Whoever can connect a tool could otherwise point it at the database beside Olanva, or at a router or your
+cloud's own keys. So nothing they type is reached at a private address, until you allow it in `.env`:
+
+```sh
+OLANVA_PRIVATE_HOSTS=n8n, 192.168.1.20, 10.8.0.0/24
+```
+
+Write a name as it is in the tool's address. `all` allows everything, for an install only you use. What
+couldn't be sent is tried again for a day, so nothing is lost if you allow it by then.
 
 ## Back up
 
@@ -196,6 +213,7 @@ OLANVA_INGEST_PORT=127.0.0.1:9080
 - Keep the console's port off the internet except through HTTPS.
 - Saved keys are encrypted, and the console only ever shows their last four
   characters.
+- Nothing typed in the console reaches [your own network](#a-tool-on-your-own-network) until you allow it.
 - A plugin can only do what an admin allows it, and an update that wants more
   asks again. Read [what it can still do](../SECURITY.md) before you allow one.
 - Ask everyone for [a second step](accounts.md#a-second-step).

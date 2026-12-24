@@ -31,6 +31,7 @@
     "@olanva/ids": "workspace:*",
     "@olanva/insights": "workspace:*",
     "@olanva/intake": "workspace:*",
+    "@olanva/outgoing": "workspace:*",
     "@olanva/people": "workspace:*",
     "@olanva/platforms": "workspace:*",
     "@olanva/plugin-kit": "workspace:*",

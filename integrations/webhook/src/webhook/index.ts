@@ -56,6 +56,11 @@ export const webhook = defineDestination<z.infer<typeof settings>>({
     },
     { match: /^HTTP 404$/, field: "url", fix: "Nothing answers at this URL. Check the destination's url." },
     {
+      match: /OLANVA_PRIVATE_HOSTS/,
+      field: "url",
+      fix: "Use an address the internet can reach, or ask whoever runs Olanva to allow this one.",
+    },
+    {
       match: /^could not reach /,
       field: "url",
       fix: "The host did not answer. Check the url and that the server is up.",

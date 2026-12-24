@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createAuth } from "@olanva/auth";
 import { catalogue } from "@olanva/catalogue";
+import type { Outgoing } from "@olanva/outgoing";
 import { freshDatabase, type TestDatabase } from "@olanva/testkit";
 import { createApi, Tail } from "../src/index.js";
 import type { ApiDeps } from "../src/context.js";
@@ -19,7 +20,8 @@ export type Client = {
 
 export async function harness(
   now: () => Date = () => new Date(),
-  vendorFetch?: typeof fetch,
+  // How vendors are reached, or all of what @olanva/outgoing gives.
+  vendor?: typeof fetch | Outgoing,
   plugins?: (db: TestDatabase["db"]) => NonNullable<ApiDeps["plugins"]>,
   index?: ApiDeps["index"],
   remember?: ApiDeps["remember"],
@@ -37,7 +39,7 @@ export async function harness(
     collectorUrl: "https://collect.test",
     now,
     tail,
-    ...(vendorFetch && { fetch: vendorFetch }),
+    ...(typeof vendor === "function" ? { fetch: vendor } : vendor),
     ...(plugins && { plugins: plugins(t.db) }),
     ...(index && { index }),
     ...(remember && { remember }),

@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { secretKey } from "@olanva/config";
 import type { Server } from "node:http";
 import { connect, health, stopWell } from "@olanva/db";
+import { outgoing } from "@olanva/outgoing";
 import { Plugins } from "@olanva/plugins";
 import { createIngest, PRIVATE_RANGES } from "./app.js";
 
@@ -32,11 +33,19 @@ if (!(perSource >= 0)) {
   process.stderr.write("OLANVA_SOURCE_LIMIT is a number of events a second\n");
   process.exit(1);
 }
+let out;
+try {
+  out = outgoing(process.env["OLANVA_PRIVATE_HOSTS"]);
+} catch (err) {
+  process.stderr.write(`${(err as Error).message}\n`);
+  process.exit(1);
+}
 const app = createIngest(db, {
   cacheMs: 3_000,
   dropBots: true,
   perSource,
   ip: { trusted },
+  fetch: out.fetch,
   ...(key && { secretKey: key }),
 });
 const healthy = health(db);

@@ -42,6 +42,7 @@ export type WarehouseDeps = {
   s3: S3Client;
   bucket: string;
   fetch?: typeof fetch;
+  socket?: SendContext["socket"];
 };
 
 const FILES_A_RUN = 50;
@@ -81,7 +82,11 @@ export async function runWarehouses(deps: WarehouseDeps): Promise<number> {
       let error: string | null = null;
       try {
         const settings = await destinationSettings(deps, ws, module, d);
-        const ctx: SendContext = { fetch: deps.fetch ?? fetch, now: deps.now };
+        const ctx: SendContext = {
+          fetch: deps.fetch ?? fetch,
+          ...(deps.socket && { socket: deps.socket }),
+          now: deps.now,
+        };
         await scan(deps, t);
         files += await loadFiles(deps, t, settings, ctx);
         await renew(deps, t);

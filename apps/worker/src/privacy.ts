@@ -2,7 +2,7 @@ import { gunzipSync } from "node:zlib";
 import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { EMPTY_CONFIG, normaliseId, type Config, type Id } from "@olanva/config";
-import type { DestinationModule, ErasedId, Erasure } from "@olanva/plugin-kit";
+import type { DestinationModule, ErasedId, Erasure, SendContext } from "@olanva/plugin-kit";
 import {
   asSystem,
   auditLog,
@@ -45,6 +45,7 @@ export type PrivacyDeps = {
   secretKey: Buffer;
   now: Clock;
   fetch?: typeof fetch;
+  socket?: SendContext["socket"];
   s3?: S3Client;
   bucket?: string;
 };
@@ -346,6 +347,7 @@ async function askDestinations(
       const settings = await destinationSettings(deps, ws, module, d);
       result = await module.erase(ids, settings, {
         fetch: deps.fetch ?? fetch,
+        ...(deps.socket && { socket: deps.socket }),
         now: deps.now,
         signal: AbortSignal.timeout(VENDOR_TIMEOUT_MS),
       });
@@ -395,7 +397,11 @@ export async function pollErasures(deps: PrivacyDeps): Promise<number> {
           destinations.push({
             destination: d.destination,
             title: d.title,
-            ...(await module.erase(ids, settings, { fetch: deps.fetch ?? fetch, now: deps.now })),
+            ...(await module.erase(ids, settings, {
+              fetch: deps.fetch ?? fetch,
+              ...(deps.socket && { socket: deps.socket }),
+              now: deps.now,
+            })),
           });
         } catch (err) {
           destinations.push({ ...d, message: err instanceof Error ? err.message : String(err) });

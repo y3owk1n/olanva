@@ -1,3 +1,4 @@
+import type { Socket } from "node:net";
 import type { z } from "zod";
 import type { Hashed, HashKind } from "./pii.js";
 import type { ColType, Columns, Row } from "./rows.js";
@@ -28,7 +29,14 @@ export type Result =
   | { ok: false; retryable: boolean; signIn?: boolean; retryAfter?: Date; error: SendError };
 
 // test: a test send through the vendor's test facility (B127), with the code the vendor gave.
-export type SendContext = { fetch: typeof fetch; now: () => Date; signal?: AbortSignal; test?: { code?: string } };
+// socket: a connection for what isn't http, held to what fetch may reach (B390). An installed plugin has none.
+export type SendContext = {
+  fetch: typeof fetch;
+  socket?: (() => Socket) | undefined;
+  now: () => Date;
+  signal?: AbortSignal;
+  test?: { code?: string };
+};
 
 // What a vendor said to a deletion request (B92). ref is the vendor's id for a queued one.
 export type Erasure = { status: "requested" | "confirmed" | "failed"; ref?: string; message?: string };

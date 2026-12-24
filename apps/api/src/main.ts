@@ -7,6 +7,7 @@ import { address, secretKey } from "@olanva/config";
 import type { Server } from "node:http";
 import { connect, health, stopWell } from "@olanva/db";
 import { catalogue } from "@olanva/catalogue";
+import { outgoing, type Outgoing } from "@olanva/outgoing";
 import { applyBlocks, checkUpdates, PluginIndex, Plugins } from "@olanva/plugins";
 import { createApi } from "./app.js";
 import { Tail } from "./tail.js";
@@ -22,9 +23,11 @@ function env(name: string): string {
 
 let key: Buffer;
 let publicUrl: string;
+let out: Outgoing;
 try {
   key = secretKey(process.env["OLANVA_SECRET_KEY"]);
   publicUrl = address("OLANVA_PUBLIC_URL", env("OLANVA_PUBLIC_URL"), true);
+  out = outgoing(process.env["OLANVA_PRIVATE_HOSTS"]);
 } catch (err) {
   process.stderr.write(`${(err as Error).message}\n`);
   process.exit(1);
@@ -52,7 +55,7 @@ if (index) {
 }
 // B289: newer versions, looked for now and once a day.
 const lookForUpdates = () =>
-  checkUpdates(db, { now: () => new Date(), ...(index && { index }) }).catch((err) =>
+  checkUpdates(db, { now: () => new Date(), fetch: out.fetch, ...(index && { index }) }).catch((err) =>
     process.stderr.write(`plugin updates not read: ${err instanceof Error ? err.message : String(err)}\n`),
   );
 void lookForUpdates();
@@ -110,6 +113,7 @@ const app = createApi({
   secretKey: key,
   publicUrl,
   now: () => new Date(),
+  ...out,
   tail: new Tail(db),
   remember: { over: 1_000, keep: 5 * 60_000 },
   consoleDir,

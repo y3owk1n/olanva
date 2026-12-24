@@ -28,6 +28,7 @@
     "@olanva/db": "workspace:*",
     "@olanva/ids": "workspace:*",
     "@olanva/intake": "workspace:*",
+    "@olanva/outgoing": "workspace:*",
     "@olanva/plugins": "workspace:*",
     "@olanva/spec": "workspace:*",
     "drizzle-orm": "0.45.4",

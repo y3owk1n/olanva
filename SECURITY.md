@@ -21,6 +21,7 @@ Known limits, so not a report on their own:
 - An instance admin can install plugins, so they can reach everything.
 
 A way for a workspace's member to read another workspace, for a visitor to reach
-the console's data, or for a saved key to be read back is
+the console's data, for a saved key to be read back, or for
+something typed in the console to reach a private address nobody allowed is
 always worth a report. So is a plugin that reaches a host, a file or personal
 details it wasn't allowed.

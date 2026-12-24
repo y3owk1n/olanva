@@ -255,6 +255,9 @@ importers:
       '@olanva/intake':
         specifier: workspace:*
         version: link:../../packages/intake
+      '@olanva/outgoing':
+        specifier: workspace:*
+        version: link:../../packages/outgoing
       '@olanva/people':
         specifier: workspace:*
         version: link:../../packages/people
@@ -437,6 +440,9 @@ importers:
       '@olanva/intake':
         specifier: workspace:*
         version: link:../../packages/intake
+      '@olanva/outgoing':
+        specifier: workspace:*
+        version: link:../../packages/outgoing
       '@olanva/plugins':
         specifier: workspace:*
         version: link:../../packages/plugins
@@ -534,6 +540,9 @@ importers:
       '@olanva/intake':
         specifier: workspace:*
         version: link:../../packages/intake
+      '@olanva/outgoing':
+        specifier: workspace:*
+        version: link:../../packages/outgoing
       '@olanva/people':
         specifier: workspace:*
         version: link:../../packages/people
@@ -1564,6 +1573,19 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+
+  packages/outgoing:
+    dependencies:
+      undici:
+        specifier: 8.13.1
+        version: 8.13.1
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
 
   packages/people:
     dependencies:

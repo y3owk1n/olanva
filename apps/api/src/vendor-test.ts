@@ -41,6 +41,7 @@ async function draftDestination(deps: ApiDeps, tx: Tx, ws: string, name: string)
 
 const sendContext = (deps: ApiDeps) => ({
   fetch: deps.fetch ?? fetch,
+  ...(deps.socket && { socket: deps.socket }),
   now: deps.now,
   signal: AbortSignal.timeout(30_000),
 });

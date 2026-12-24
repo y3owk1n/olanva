@@ -166,6 +166,7 @@ const env = {
   OLANVA_AUTH_SECRET: "bench-bench-bench-bench-bench-bench",
   OLANVA_PUBLIC_URL: "http://localhost:1",
   OLANVA_PLUGIN_DIR: "/tmp/olanva-bench-plugins",
+  OLANVA_PRIVATE_HOSTS: "all",
   OLANVA_RATES_URL: "http://127.0.0.1:1/",
 };
 const run = (file, more = {}, args = []) => {

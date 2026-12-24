@@ -21,6 +21,7 @@ export type SyncDeps = {
   secretKey: Buffer;
   now: Clock;
   fetch?: typeof fetch;
+  socket?: SendContext["socket"];
 };
 
 const SYNC_EVERY_MS = 15 * 60_000;

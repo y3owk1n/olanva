@@ -1,5 +1,6 @@
 import pg from "pg";
 import { z } from "zod";
+import type { SendContext } from "@olanva/plugin-kit";
 import { defineWarehouse, readOnly, type ColType } from "@olanva/plugin-kit/warehouse";
 
 const settings = z.object({
@@ -30,10 +31,16 @@ const BACK: Record<string, ColType> = {
 
 // One small pool per database, closed when idle.
 const pools = new Map<string, pg.Pool>();
-function pool(url: string): pg.Pool {
+function pool(url: string, ctx: SendContext): pg.Pool {
   let p = pools.get(url);
   if (!p) {
-    p = new pg.Pool({ connectionString: url, max: 2, idleTimeoutMillis: 10_000, allowExitOnIdle: true });
+    p = new pg.Pool({
+      connectionString: url,
+      max: 2,
+      idleTimeoutMillis: 10_000,
+      allowExitOnIdle: true,
+      ...(ctx.socket && { stream: ctx.socket }),
+    });
     p.on("error", () => pools.delete(url));
     pools.set(url, p);
   }
@@ -42,13 +49,14 @@ function pool(url: string): pg.Pool {
 
 const q = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const table = (s: S, t: string) => `${q(s.schema)}.${q(t)}`;
-const run = async (s: S, sql: string, params: unknown[] = []) => (await pool(s.url).query(sql, params)).rows;
+const run = async (s: S, ctx: SendContext, sql: string, params: unknown[] = []) =>
+  (await pool(s.url, ctx).query(sql, params)).rows;
 
 const NUMERIC = 1700;
 
 // In a read-only transaction, one statement by the extended protocol, 60 seconds at most.
-async function select(s: S, sql: string): Promise<Record<string, unknown>[]> {
-  const c = await pool(s.url).connect();
+async function select(s: S, ctx: SendContext, sql: string): Promise<Record<string, unknown>[]> {
+  const c = await pool(s.url, ctx).connect();
   try {
     await c.query("begin read only");
     await c.query("set local statement_timeout = 60000");
@@ -76,10 +84,11 @@ export const postgres = defineWarehouse<S>({
   secrets: ["url"],
   guide: ["A user that can create tables in the schema, or create the schema."],
   warehouse: {
-    query: (sql, limit, s) => select(s, readOnly(sql, limit)),
-    async columns(s) {
+    query: (sql, limit, s, ctx) => select(s, ctx, readOnly(sql, limit)),
+    async columns(s, ctx) {
       const rows = await run(
         s,
+        ctx,
         "select table_name, column_name, data_type from information_schema.columns where table_schema = $1",
         [s.schema],
       );
@@ -87,16 +96,16 @@ export const postgres = defineWarehouse<S>({
       for (const r of rows) (out[r.table_name] ??= {})[r.column_name] = BACK[r.data_type] ?? r.data_type;
       return out;
     },
-    async create(t, cols, s) {
+    async create(t, cols, s, ctx) {
       const defs = Object.entries(cols).map(([c, ty]) => `${q(c)} ${TYPE[ty]}${c === "id" ? " primary key" : ""}`);
-      await run(s, `create schema if not exists ${q(s.schema)}`);
-      await run(s, `create table if not exists ${table(s, t)} (${defs.join(", ")})`);
+      await run(s, ctx, `create schema if not exists ${q(s.schema)}`);
+      await run(s, ctx, `create table if not exists ${table(s, t)} (${defs.join(", ")})`);
     },
-    async add(t, cols, s) {
+    async add(t, cols, s, ctx) {
       const defs = Object.entries(cols).map(([c, ty]) => `add column if not exists ${q(c)} ${TYPE[ty]}`);
-      await run(s, `alter table ${table(s, t)} ${defs.join(", ")}`);
+      await run(s, ctx, `alter table ${table(s, t)} ${defs.join(", ")}`);
     },
-    async write(t, cols, rows, { upsert }, s) {
+    async write(t, cols, rows, { upsert }, s, ctx) {
       const names = Object.keys(cols).map(q).join(", ");
       const set = Object.keys(cols)
         .filter((c) => c !== "id")
@@ -105,12 +114,13 @@ export const postgres = defineWarehouse<S>({
       // json_populate_recordset casts each value to its column's type.
       await run(
         s,
+        ctx,
         `insert into ${table(s, t)} (${names}) select ${names} from json_populate_recordset(null::${table(s, t)}, $1::json) on conflict (id) ${conflict}`,
         [JSON.stringify(rows)],
       );
     },
-    async remove(t, col, values, s) {
-      await run(s, `delete from ${table(s, t)} where ${q(col)} = any($1)`, [values]);
+    async remove(t, col, values, s, ctx) {
+      await run(s, ctx, `delete from ${table(s, t)} where ${q(col)} = any($1)`, [values]);
     },
   },
 });
