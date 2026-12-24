@@ -14,6 +14,7 @@ import { ApiError, type ApiDeps, type Env } from "./context.js";
 import { installPage } from "./checklist.js";
 import { firstAccount } from "./first-account.js";
 import { headers } from "./guard.js";
+import { beforeSignIn, signedIn } from "./limits.js";
 import { metrics } from "./metrics.js";
 import { routes } from "./routes.js";
 import { framedBy, openShare } from "./shares.js";
@@ -39,6 +40,7 @@ export function createApi(deps: ApiDeps) {
     return c.json({ error: { message: "something went wrong on the server" } }, 500);
   });
   app.use("*", headers(deps.publicUrl));
+  app.use("/api/*", beforeSignIn);
   // Not the live view, which it knows to leave alone.
   app.use("*", compress());
   app.on(["GET", "POST"], "/api/auth/*", signIn(deps));
@@ -46,7 +48,7 @@ export function createApi(deps: ApiDeps) {
   if (deps.metricsToken) app.get("/metrics", metrics(deps.db, deps.metricsToken, deps.disk));
   app.route("/", installPage(deps));
   app.route("/api/v1/share", openShare(deps));
-  app.use("/api/v1/*", actor(deps));
+  app.use("/api/v1/*", actor(deps), signedIn);
   app.route("/api/v1", routes(deps));
   app.route(
     "/",

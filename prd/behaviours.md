@@ -793,6 +793,8 @@ payload a destination module produces. The tag is the build order step in
 - B390 [12] An address typed in the console, such as a webhook's, a warehouse's or a site's, is never reached inside the
   server's own network, by a name that leads there or a redirect either. It says so, and is tried again as any
   other is. The server's settings can allow names, addresses and ranges.
+- B394 [12] A request to the console's api can bring 2 MB, or 64 MB for a file from someone signed in. More is refused
+  without being kept in memory.
 - B391 [12] One command backs up all of an install while it runs: the database, every event and its keys. Each backup is
   whole and can be put on a new server, takes room only for what is new, and the oldest go. One that can't be finished is
   never taken for a backup.
