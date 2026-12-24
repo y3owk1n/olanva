@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, between, eq, inArray, max, min, sql } from "drizzle-orm";
 import { asSystem, deliveries } from "@olanva/db";
 import { allOf } from "../loop.js";
 import { destinationSettings } from "../settings.js";
@@ -32,16 +32,22 @@ export async function settleWorkspace(deps: DeliverDeps, ws: string): Promise<vo
     );
     const waiting = await asSystem(deps.db, (tx) =>
       tx
-        .selectDistinct({ id: sql<string>`${deliveries.response}->>'requestId'` })
+        // Its first and last row, so what became of it is written without looking through them all again.
+        .select({
+          id: sql<string>`${deliveries.response}->>'requestId'`,
+          first: min(deliveries.id),
+          last: max(deliveries.id),
+        })
         .from(deliveries)
         .where(mine)
-        .limit(200),
+        .groupBy(sql`1`)
+        .orderBy(sql`min(${deliveries.updatedAt})`),
     );
     const due = waiting.filter((r) => now.getTime() - (asked.get(r.id) ?? 0) >= EVERY);
     if (!due.length) continue;
     try {
       const settings = await destinationSettings(deps, ws, module, d);
-      for (const { id } of due) {
+      for (const { id, first, last } of due) {
         asked.set(id, now.getTime());
         const bad = await module.server.settle(id, settings, {
           fetch: deps.fetch ?? fetch,
@@ -49,7 +55,7 @@ export async function settleWorkspace(deps: DeliverDeps, ws: string): Promise<vo
           signal: AbortSignal.timeout(30_000),
         });
         if (!bad) continue;
-        const its = and(mine, sql`${deliveries.response}->>'requestId' = ${id}`);
+        const its = and(mine, between(deliveries.id, first!, last!), sql`${deliveries.response}->>'requestId' = ${id}`);
         await asSystem(deps.db, async (tx) => {
           for (const why of new Set(bad.values())) {
             const places = [...bad].filter(([, w]) => w === why).map(([i]) => i);

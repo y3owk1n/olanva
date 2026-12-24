@@ -1,5 +1,5 @@
 import { createHash, generateKeyPairSync, randomBytes, verify } from "node:crypto";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { catalogue } from "@olanva/catalogue";
 import { asSystem, deliveries, events, sources } from "@olanva/db";
@@ -593,4 +593,51 @@ test("B367 what Google throws away after taking it is shown as not delivered, wi
   advance(31 * 60_000);
   await s.settle();
   expect(s.vendor.requests).toHaveLength(asked);
+});
+
+test("B367 however many requests wait for what became of them, each is asked about", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const key = JSON.stringify({
+    client_email: "many@p.iam.gserviceaccount.com",
+    private_key: privateKey.export({ type: "pkcs8", format: "pem" }),
+  });
+  const s = await setup(() => ({
+    v: 1,
+    destinations: {
+      ads: {
+        module: "google-ads",
+        settings: {
+          conversionId: "AW-123456789",
+          conversionLabel: "AbC-dEf",
+          customerId: "123-456-7890",
+          conversionActionId: "987654321",
+          serviceAccountKey: key,
+        },
+        purposes: ["necessary"],
+      },
+    },
+  }));
+  s.vendor.respond(
+    { status: 200, body: { access_token: "tok", expires_in: 3600 } },
+    { status: 200, body: { requestId: "r" } },
+  );
+  await s.api(
+    Array.from({ length: 250 }, (_, i) =>
+      track("Order Completed", `many-${i}`, { userId: `u${i}`, traits: { email: `p${i}@shop.example` } }),
+    ),
+  );
+  while ((await s.route()) > 0);
+  await s.deliver();
+  // As if each had left on its own.
+  await asSystem(t.db, (tx) =>
+    tx
+      .update(deliveries)
+      .set({ response: sql`${deliveries.response} || jsonb_build_object('requestId', 'r-' || ${deliveries.id})` })
+      .where(and(eq(deliveries.workspaceId, s.ws), eq(deliveries.status, "sent"))),
+  );
+  advance(31 * 60_000);
+  s.vendor.respond({ status: 200, body: { access_token: "tok", expires_in: 3600 } });
+  await s.settle();
+  const asked = s.vendor.requests.filter((r) => r.path.startsWith("/v1/requestStatus:retrieve"));
+  expect(new Set(asked.map((r) => r.path)).size).toBe(250);
 });
