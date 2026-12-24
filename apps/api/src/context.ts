@@ -101,3 +101,7 @@ export type Unsent<T> = T extends string
       ? { [K in keyof T]: Unsent<T[K]> | ({} extends Pick<T, K> ? undefined : never) }
       : T;
 export const answer = <T>(v: Unsent<T>): Unsent<T> => v;
+
+export function isAdmin(role: string | null | undefined): boolean {
+  return (role ?? "").split(",").includes("admin");
+}

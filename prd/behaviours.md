@@ -759,7 +759,8 @@ payload a destination module produces. The tag is the build order step in
 - B299 [12] An admin sees every account: where it belongs, how it signs in and when it was
   last here. One turned off is signed out at once and its API keys stop. One reset gets a
   new password, shown once, and its second step and API keys are cleared. An open live view
-  ends within seconds. Nobody changes their own. An API key works in its one workspace, and
+  ends within seconds. Nobody changes their own, and two admins who turn each other off at once
+  leave one of them. An API key works in its one workspace, and
   never on accounts, tools or the install, whoever made it.
 - B300 [12] Every sign-in, failed one, account change, plugin change and new workspace is in
   a security log, with who, when and from where. It and each workspace's history

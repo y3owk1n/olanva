@@ -561,3 +561,17 @@ test("B384 while nobody has an account, the code from the logs makes the first o
     await fresh.close();
   }
 });
+
+test("B299 two admins who turn each other off at the same moment leave one of them", async () => {
+  for (let i = 0; i < 8; i++) {
+    const two = [await h.user("one", { admin: true }), await h.user("two", { admin: true })] as const;
+    const list = (await root.get("/api/v1/accounts")).body.accounts as { id: string; email: string }[];
+    const id = (c: Client) => list.find((a) => a.email === c.email.toLowerCase())!.id;
+    await Promise.all([
+      two[0].patch(`/api/v1/accounts/${id(two[1])}`, { enabled: false }),
+      two[1].patch(`/api/v1/accounts/${id(two[0])}`, { enabled: false }),
+    ]);
+    const after = (await root.get("/api/v1/accounts")).body.accounts as { id: string; enabled: boolean }[];
+    expect(after.filter((a) => two.some((c) => id(c) === a.id) && a.enabled)).toHaveLength(1);
+  }
+});

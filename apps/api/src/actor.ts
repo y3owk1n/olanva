@@ -4,7 +4,7 @@ import { access, apiKeys, asSystem, hashSecret, inWorkspace } from "@olanva/db";
 import { COMPANY } from "@olanva/auth";
 import { owesTwoStep } from "./accounts.js";
 import { lasts } from "./directory.js";
-import { ApiError, type Actor, type ApiDeps, type Env } from "./context.js";
+import { ApiError, type Actor, type ApiDeps, type Env, isAdmin } from "./context.js";
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 const REPORTS = new Set([
@@ -82,10 +82,6 @@ export function actor(deps: ApiDeps) {
       throw new ApiError(403, "Turn on two-step sign-in to go on. Everyone here uses it", undefined, "two_step");
     return next();
   });
-}
-
-function isAdmin(role: string | null | undefined): boolean {
-  return (role ?? "").split(",").includes("admin");
 }
 
 // For an answer that goes on for as long as it is watched: whether the one watching still may.

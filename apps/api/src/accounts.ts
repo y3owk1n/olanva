@@ -10,7 +10,7 @@ import { encryptSecrets } from "@olanva/config";
 import { apiKeys, asSystem, instanceSettings, logStream, securityLog, type Db, type Tx } from "@olanva/db";
 import { sendLog } from "@olanva/insights";
 import { body } from "./body.js";
-import { answer, ApiError, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, type ApiDeps, type Env, isAdmin } from "./context.js";
 import { fromDirectory } from "./directory.js";
 import { counted, ipOf, tries, type Counted } from "./guard.js";
 
@@ -245,6 +245,14 @@ export function accountRoutes(deps: ApiDeps) {
     if (c.req.param("id") === c.get("actor").userId)
       throw new ApiError(409, "Someone else has to change your own account");
     await asSystem(deps.db, async (tx) => {
+      // Two admins who turn each other off at once take turns, so one of them stays.
+      const me = c.get("actor").userId;
+      const both = await tx.execute<{ id: string; role: string | null; banned: boolean | null }>(
+        sql`select id, role, banned from auth."user" where id in (${me}, ${c.req.param("id")}) order by id for update`,
+      );
+      const mine = both.rows.find((r) => r.id === me);
+      if (!mine || mine.banned || !isAdmin(mine.role))
+        throw new ApiError(403, "only an instance admin manages accounts");
       const u = await find(tx, c.req.param("id"));
       if (b.admin !== undefined)
         await tx.execute(
