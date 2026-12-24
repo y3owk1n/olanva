@@ -1,6 +1,13 @@
-# Security fixes come as they are found. This keeps what the checks and the image run on up to date, once a month.
+# Security fixes come as they are found. This keeps the rest up to date, once a month.
 version: 2
 updates:
+  # A week old at least, as a bad release is mostly found by then. A new major version comes on its own.
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups: { packages: { patterns: ["*"], update-types: [minor, patch] } }
+    commit-message: { prefix: "build(deps)" }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
