@@ -5,13 +5,15 @@ import type { Db } from "./index.js";
 
 // B392: the room on this machine's disk, in bytes. A container sees the disk that Docker keeps everything on, so
 // it is the bundled database's and storage's too. It says nothing of a database that is somewhere else.
-export type Room = { free: number; size: number };
+// slots: the share of the files it can hold that is still free. Small files can use these up first. Some disks have no such limit.
+export type Room = { free: number; size: number; slots?: number };
 export async function diskRoom(): Promise<Room> {
   const s = await statfs("/");
-  return { free: s.bavail * s.bsize, size: s.blocks * s.bsize };
+  return { free: s.bavail * s.bsize, size: s.blocks * s.bsize, ...(s.files > 0 && { slots: s.ffree / s.files }) };
 }
 // A tenth of it, or 20 GB on a big one. Time enough to do something.
 export const wanted = (r: Room) => Math.min(r.size / 10, 20e9);
+export const nearlyFull = (r: Room, spare = 1) => r.free < wanted(r) * spare || (r.slots ?? 1) < 0.1 * spare;
 
 // How a server process of ours starts, answers for itself and stops, the same for each.
 

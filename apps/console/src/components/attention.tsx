@@ -84,7 +84,10 @@ function line(i: Item): Line {
       key: "disk",
       bad: true,
       title: "The server's disk is nearly full.",
-      text: `${gb(i.free)} GB of ${gb(i.size)} is left. When it runs out, nothing more is collected. Make room on it, or get a bigger one.`,
+      text:
+        i.slots !== undefined && i.slots < 0.1
+          ? "It can hold few more files, however much room is left. When it runs out, nothing more is collected. Keep the raw log for fewer days, or get a bigger one."
+          : `${gb(i.free)} GB of ${gb(i.size)} is left. When it runs out, nothing more is collected. Make room on it, or get a bigger one.`,
     };
   return {
     key: `costs ${i.platform}`,

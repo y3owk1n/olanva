@@ -3,7 +3,16 @@ import type { Attention } from "@olanva/api-types";
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { connectors } from "@olanva/catalogue";
-import { alertRules, alerts, audienceSyncs, connections, sources, wanted, warehouseState, type Tx } from "@olanva/db";
+import {
+  alertRules,
+  alerts,
+  audienceSyncs,
+  connections,
+  sources,
+  nearlyFull,
+  warehouseState,
+  type Tx,
+} from "@olanva/db";
 import { fromFile } from "@olanva/insights";
 import type { ApiDeps, Env } from "./context.js";
 import { published } from "./published.js";
@@ -142,7 +151,7 @@ export function attentionRoutes(deps: ApiDeps) {
     return c.json(
       answer<{ items: Attention[] }>({
         items: [
-          ...(room && room.free < wanted(room) ? [{ kind: "disk" as const, ...room }] : []),
+          ...(room && nearlyFull(room) ? [{ kind: "disk" as const, ...room }] : []),
           ...(await c.get("ws")((tx) => attention(tx, c.get("member").workspaceId, deps))),
         ],
       }),

@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import { asSystem, instanceSettings, wanted, type Db, type Room } from "@olanva/db";
+import { asSystem, instanceSettings, nearlyFull, wanted, type Db, type Room } from "@olanva/db";
 import type { Mailer } from "./alerts.js";
 
 const KEY = "disk-warned";
@@ -15,9 +15,9 @@ export async function checkDisk(deps: {
 }): Promise<void> {
   const room = await deps.disk();
   const forget = () => asSystem(deps.db, (tx) => tx.delete(instanceSettings).where(eq(instanceSettings.key, KEY)));
-  if (room.free >= wanted(room)) {
+  if (!nearlyFull(room)) {
     // Well past it, or a disk around the limit is told of all day.
-    if (room.free > wanted(room) * 1.5) await forget();
+    if (!nearlyFull(room, 1.5)) await forget();
     return;
   }
   const [first] = await asSystem(deps.db, (tx) =>
@@ -28,7 +28,10 @@ export async function checkDisk(deps: {
       .returning(),
   );
   if (!first) return;
-  const says = `The disk of your Olanva server is nearly full. ${gb(room.free)} of ${gb(room.size)} is left`;
+  const says =
+    room.free < wanted(room)
+      ? `The disk of your Olanva server is nearly full. ${gb(room.free)} of ${gb(room.size)} is left`
+      : `The disk of your Olanva server can hold few more files, though ${gb(room.free)} of ${gb(room.size)} is left`;
   process.stderr.write(`${says}\n`);
   if (!deps.mail) return;
   const admins = await asSystem(deps.db, (tx) =>

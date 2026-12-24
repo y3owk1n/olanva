@@ -179,6 +179,9 @@ A full disk stops Postgres, and collecting with it. In the order to try:
    again but doesn't give it back to the disk, so do this before it is full.
 4. Get a bigger disk.
 
+A disk can also run out of files, called inodes, with room left. `df -i` shows how many are free. The raw log makes the
+most, up to 2,880 a day for each busy source, so `OLANVA_RAW_RETENTION_DAYS` is the one to lower.
+
 ## Scale
 
 The worker does most of the work, so start there:

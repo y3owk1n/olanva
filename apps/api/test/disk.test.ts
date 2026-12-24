@@ -3,7 +3,7 @@ import { checkDisk } from "@olanva/worker";
 import { harness } from "./harness.js";
 
 let h: Awaited<ReturnType<typeof harness>>;
-let room = { free: 100e9, size: 200e9 };
+let room: { free: number; size: number; slots?: number } = { free: 100e9, size: 200e9 };
 const disk = async () => room;
 beforeAll(async () => {
   h = await harness(undefined, { disk });
@@ -19,6 +19,11 @@ test("B392 only an instance admin is told that the disk is nearly full, before a
   expect(await says("mia")).toEqual([]);
   // A tenth of a small one.
   room = { free: 5e9, size: 40e9 };
+  expect(await says("owner")).toEqual([]);
+  // Room left, and nearly no more files it can hold.
+  room = { free: 30e9, size: 40e9, slots: 0.05 };
+  expect(await says("owner")).toEqual([{ kind: "disk", ...room }]);
+  room = { free: 30e9, size: 40e9, slots: 0.5 };
   expect(await says("owner")).toEqual([]);
 });
 
