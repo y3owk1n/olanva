@@ -1,3 +1,4 @@
+import { uuidv7 } from "@olanva/ids";
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
@@ -47,7 +48,7 @@ export function ByHand({ close }: { close: () => void }) {
     if (Number.isNaN(at.getTime()) || at.getTime() > Date.now() + 60_000)
       return setProblem("Pick when it happened, not a time to come.");
     // One row of the same file import, with an id of its own so two alike both count.
-    const csv = `id,who,amount,when\n${crypto.randomUUID()},${quoted(who.trim())},${quoted(amount.trim())},${at.toISOString()}\n`;
+    const csv = `id,who,amount,when\n${uuidv7()},${quoted(who.trim())},${quoted(amount.trim())},${at.toISOString()}\n`;
     const spec = {
       type: "track",
       event: usual.event,

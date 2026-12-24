@@ -10,6 +10,11 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "Copy works without HTTPS",
+    says: "On an Olanva opened over plain http, the Copy buttons and writing down a sale by hand did nothing. Both work now.",
+  },
+  {
+    on: "2026-12-24",
     title: "See what changed",
     says: "After an upgrade, what is new is listed here. A dot on your account says there is something you haven't read.",
   },

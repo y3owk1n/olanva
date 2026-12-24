@@ -9,6 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { copy } from "@/lib/copy";
 import { count } from "@/lib/format";
 import {
   FACTS,
@@ -132,7 +133,7 @@ export function ShareNumbers({ p }: { p: Performance }) {
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuItem
           onSelect={() =>
-            void navigator.clipboard.writeText(headlines(p)).then(
+            void copy(headlines(p)).then(
               () => toast.success("Headlines copied. Paste them anywhere."),
               () => toast.error("Your browser didn't allow copying."),
             )

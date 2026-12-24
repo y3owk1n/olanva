@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Check, Copy } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { InputGroupButton } from "@/components/ui/input-group";
+import { copy } from "@/lib/copy";
 import { cn } from "@/lib/utils";
 
 // Copies a value and turns its icon into a tick for a moment. The name stays the same.
@@ -14,7 +16,11 @@ export function CopyButton({ value, label, text }: { value: string; label: strin
     return () => clearTimeout(t);
   }, [done]);
   const icon = "absolute transition-[opacity,transform] duration-200 ease-out";
-  const copy = () => void navigator.clipboard.writeText(value).then(() => setDone(true));
+  const take = () =>
+    void copy(value).then(
+      () => setDone(true),
+      () => toast.error("Your browser didn't allow copying. Select it and copy it yourself."),
+    );
   const inner = (
     <>
       <span className="relative grid size-4 place-items-center">
@@ -33,7 +39,7 @@ export function CopyButton({ value, label, text }: { value: string; label: strin
         variant="ghost"
         size="sm"
         aria-label={label}
-        onClick={copy}
+        onClick={take}
         className="-my-1 h-7 px-2 text-muted-foreground"
       >
         {inner}
@@ -41,7 +47,7 @@ export function CopyButton({ value, label, text }: { value: string; label: strin
       </Button>
     );
   return (
-    <InputGroupButton size="icon-xs" aria-label={label} onClick={copy}>
+    <InputGroupButton size="icon-xs" aria-label={label} onClick={take}>
       {inner}
     </InputGroupButton>
   );

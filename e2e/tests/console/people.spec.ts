@@ -409,3 +409,46 @@ test("B339 a marketer goes through the leads, marks one won with its worth, and 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/leads-phone.png` });
 });
+
+test("B389 over plain http, where browsers keep back the clipboard, copying and writing down a sale still work", async ({
+  page,
+}) => {
+  // What a page opened by an address such as http://192.168.1.5:8081 is not given.
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "clipboard", { value: undefined });
+    Object.defineProperty(Crypto.prototype, "randomUUID", { value: undefined });
+  });
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Home shop", [[mia, "owner"]]);
+  await app.sources(ws);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}`);
+  await page.getByRole("button", { name: "Send to developer" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Create link" }).click();
+  const link = dialog.getByRole("button", { name: "Copy the link" });
+  await link.click();
+  await expect(dialog.getByText("Copied", { exact: true })).toBeAttached();
+  const url = await dialog.getByLabel("Install page").inputValue();
+
+  await page.goto(`${app.url}/w/${ws}/offline`);
+  await page.getByRole("button", { name: /^Write one down/ }).click();
+  const who = dialog.getByLabel("Their email or phone");
+  await who.press("ControlOrMeta+V");
+  await expect(who).toHaveValue(url);
+  await who.fill("ann@shop.example");
+  await dialog.getByLabel("How much?").fill("16");
+  await dialog.getByLabel("No, or I haven't asked").click();
+  await dialog.getByRole("button", { name: "Save the sale" }).click();
+  await expect(page.getByText(/^Saved\. They/)).toBeVisible();
+  await app.work();
+
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  await page.getByRole("button", { name: "Share" }).click();
+  await page.getByRole("menuitem", { name: "Copy the headlines" }).click();
+  await expect(page.getByText("Headlines copied.")).toBeVisible();
+  await page.goto(`${app.url}/w/${ws}/offline`);
+  await page.getByRole("button", { name: /^Write one down/ }).click();
+  await who.press("ControlOrMeta+V");
+  await expect(who).toHaveValue(/Orders: 1/);
+});

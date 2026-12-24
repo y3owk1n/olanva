@@ -15,6 +15,7 @@
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@olanva/api-types": "workspace:*",
     "@olanva/consent": "workspace:*",
+    "@olanva/ids": "workspace:*",
     "@olanva/insights": "workspace:*",
     "@olanva/platforms": "workspace:*",
     "@olanva/plugin-kit": "workspace:*",
