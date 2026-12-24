@@ -16,7 +16,8 @@ import { money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { showError, useWorkspace } from "@/lib/workspace";
 import { Period } from "@/pages/ad-costs/period";
-import { Bars, days, lastMonth, named, textOf } from "@/pages/ad-costs/shared";
+import { textOf } from "@/lib/spreadsheet";
+import { Bars, days, lastMonth, named } from "@/pages/ad-costs/shared";
 
 export type { CostPreview as Preview } from "@olanva/api-types";
 

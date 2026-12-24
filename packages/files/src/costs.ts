@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { adPlatform, adPlatforms } from "@olanva/platforms";
-import { parseCsv } from "./csv.js";
 import { amountOf, dayOrderOf, decimalOf, momentOf } from "./reading.js";
+import { parseCsv } from "./table.js";
 
 // B272: what ads cost, from the file an ad tool exports. Exports carry lines above the column
 // names, a total below the rows, tabs for commas and the currency in a column's name.

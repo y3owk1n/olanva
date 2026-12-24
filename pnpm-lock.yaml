@@ -335,6 +335,9 @@ importers:
       '@olanva/consent':
         specifier: workspace:*
         version: link:../../packages/consent
+      '@olanva/files':
+        specifier: workspace:*
+        version: link:../../packages/files
       '@olanva/ids':
         specifier: workspace:*
         version: link:../../packages/ids

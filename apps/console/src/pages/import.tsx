@@ -1,6 +1,7 @@
 import type { ImportDone as Done, ImportPreview as Preview } from "@olanva/api-types";
 import { useState } from "react";
 import { Link } from "react-router";
+import { namesOf } from "@olanva/files/table";
 import { DEFAULT_CONSENT, type ConsentItem } from "@olanva/consent";
 import { ArrowLeft, CircleCheck, TriangleAlert, Upload } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -15,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PageHeader } from "@/app/shell";
 import { DayOrderAsk, type DayOrder } from "@/components/day-order";
 import { call } from "@/lib/api";
+import { textOf } from "@/lib/spreadsheet";
 import { Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
 type Kind =
@@ -54,28 +56,11 @@ const BASES: [string, string][] = [
   ["consent_elsewhere", "Consent given elsewhere"],
 ];
 
-// The header line only, quotes and all, to offer a choice per column. The server reads the rest.
-function header(text: string): string[] {
-  const line = text.replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0] ?? "";
-  const out: string[] = [];
-  let field = "";
-  let quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i]!;
-    if (quoted) {
-      if (c === '"' && line[i + 1] === '"') ((field += '"'), i++);
-      else if (c === '"') quoted = false;
-      else field += c;
-    } else if (c === '"') quoted = true;
-    else if (c === ",") (out.push(field.trim()), (field = ""));
-    else field += c;
-  }
-  out.push(field.trim());
-  return out.filter(Boolean);
-}
-
 const slug = (s: string) =>
   s
+    // Without its accents.
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
     .replace(/[^A-Za-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
     .replace(/^(\d)/, "c$1")
@@ -141,8 +126,8 @@ export function ImportPage() {
 
   async function choose(f: File | undefined) {
     if (!f) return;
-    const text = await f.text();
-    const columns = header(text);
+    const text = await textOf(f);
+    const columns = namesOf(text).filter(Boolean);
     setFile({ name: f.name, text, columns });
     setMap(Object.fromEntries(columns.map((c) => [c, guess(c, type)])));
     setPreview(undefined);
@@ -205,7 +190,7 @@ export function ImportPage() {
                 <input
                   id="csv"
                   type="file"
-                  accept=".csv,text/csv"
+                  accept=".csv,.tsv,.txt,text/csv"
                   aria-label="CSV file"
                   className="sr-only"
                   onChange={(e) => void choose(e.currentTarget.files?.[0])}

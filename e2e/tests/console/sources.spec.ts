@@ -78,6 +78,41 @@ test("B272 a marketer adds a platform's costs from its export, writes a podcast'
   await expect(page.getByRole("list", { name: "Costs you added" })).not.toContainText("anna-podcast");
 });
 
+test("B188 a spreadsheet as Excel saves it in Europe is read, with its semicolons, commas for cents and accents", async ({
+  page,
+}) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Boutique", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/offline`);
+  await page.getByRole("button", { name: /^Upload a spreadsheet/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("CSV file").setInputFiles({
+    name: "caisse.csv",
+    mimeType: "text/csv",
+    // Windows' own letters, one byte each.
+    buffer: Buffer.from(
+      "Re\u00e7u;Email;Date;Amount pay\u00e9\r\nA-1;ann@shop.example;13.12.2026;1.084,50\r\n",
+      "latin1",
+    ),
+  });
+  await expect(dialog.getByLabel("Column with the email")).toHaveText("Email");
+  await expect(dialog.getByLabel("Column with the amount")).toHaveText("Amount pay\u00e9");
+  await dialog.getByRole("radio", { name: "In a store" }).click();
+  await dialog.getByLabel("No, or I haven't asked").click();
+  await dialog.getByRole("button", { name: "Check it" }).click();
+  await expect(dialog.getByRole("heading", { name: "1 sale ready to bring in" })).toBeVisible();
+  await expect(dialog.getByText("$1,085, all on Dec 13, 2026.")).toBeVisible();
+
+  await page.goto(`${app.url}/w/${ws}/import`);
+  await page.getByLabel("CSV file").setInputFiles({
+    name: "clients.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Pr\u00e9nom;Email\r\nZo\u00e9;zoe@shop.example\r\n", "latin1"),
+  });
+  await expect(page.getByRole("row", { name: /Pr\u00e9nom/ }).getByRole("textbox")).toHaveValue("Prenom");
+});
+
 test("B270 a file whose dates read two ways asks which day it is before anything goes in", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Date shop", [[mia, "owner"]]);

@@ -18,14 +18,6 @@ export const days = (from: string, to: string) => (from === to ? day(from) : `${
 
 export const named = (p: string) => (p === "other" ? "Everything else" : `${PLATFORM[p]} Ads`);
 
-// A spreadsheet's text. Some ad tools and Excel write it as UTF-16.
-export async function textOf(f: File) {
-  const bytes = new Uint8Array(await f.arrayBuffer());
-  const mark =
-    bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8";
-  return new TextDecoder(mark).decode(bytes);
-}
-
 export const lastMonth = () => ({ from: local(Date.now() - 29 * 86_400_000), to: local(Date.now()) });
 
 // The cost day by day, so a gap or a wrong month is seen before it goes in.

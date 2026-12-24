@@ -1,3 +1,4 @@
+import { namesOf } from "@olanva/files/table";
 import { keptClicks } from "@olanva/platforms";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck, Download, FileSpreadsheet, TriangleAlert, Upload } from "lucide-react";
@@ -14,6 +15,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { call } from "@/lib/api";
 import { count, plural } from "@/lib/format";
 import { money } from "@/lib/insights";
+import { textOf } from "@/lib/spreadsheet";
 import { cn } from "@/lib/utils";
 import { showError, useWorkspace } from "@/lib/workspace";
 import {
@@ -50,14 +52,6 @@ const ROLES = [
 type Role = (typeof ROLES)[number]["id"];
 
 const NONE = " none";
-
-// The first line's columns, quotes and all. The server reads the rest.
-function columnsOf(text: string): string[] {
-  const line = text.replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0] ?? "";
-  return [...line.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)]
-    .map((m) => (m[1]?.replaceAll('""', '"') ?? m[2] ?? "").trim())
-    .filter(Boolean);
-}
 
 function template() {
   const a = document.createElement("a");
@@ -99,8 +93,8 @@ export function FromFile({ close }: { close: () => void }) {
 
   async function choose(f: File | undefined) {
     if (!f) return;
-    const text = await f.text();
-    const columns = columnsOf(text);
+    const text = await textOf(f);
+    const columns = namesOf(text).filter(Boolean);
     if (columns.length < 2)
       return setProblem("That doesn't look like a CSV file. In Excel or Google Sheets, save it as CSV first.");
     const taken = new Set<string>();
@@ -242,7 +236,7 @@ export function FromFile({ close }: { close: () => void }) {
           <input
             ref={input}
             type="file"
-            accept=".csv,text/csv"
+            accept=".csv,.tsv,.txt,text/csv"
             aria-label="CSV file"
             className="sr-only"
             onChange={(e) => void choose(e.currentTarget.files?.[0])}

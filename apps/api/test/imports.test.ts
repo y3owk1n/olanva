@@ -356,3 +356,27 @@ test("B264 a store sale from a file is tied to the visit and ad click before it,
     await vendor.close();
   }
 });
+
+test("B188 a file with semicolons or tabs is read as one with commas, and spaces round a name don't matter", async () => {
+  const { path, users } = await h.workspace({ mia: { role: "marketer" } });
+  const spec = {
+    type: "track",
+    event: "Order Completed",
+    offline: "store",
+    currency: "EUR",
+    basis: { kind: "contract", purposes: ["marketing"] },
+    columns: { Email: "email", Betrag: "amount", "Name, voll": "trait.name" },
+  };
+  for (const csv of [
+    'Email; Betrag ;"Name, voll"\r\nann@shop.example;1.200,50;Ann, die Erste\r\n',
+    'Email\tBetrag\t"Name, voll"\nann@shop.example\t1.200,50\tAnn, die Erste\n',
+    'Email, Betrag,"Name, voll"\nann@shop.example,"1.200,50","Ann, die Erste"\n',
+  ]) {
+    const { body } = await users.mia!.post(`${path}/imports/preview`, { csv, spec });
+    expect(body).toMatchObject({ total: 1, blocked: 0, value: 1200.5, currency: "EUR" });
+    expect(body.rows[0].event).toMatchObject({
+      properties: { value: 1200.5 },
+      context: { traits: { email: "ann@shop.example", name: "Ann, die Erste" } },
+    });
+  }
+});

@@ -6,30 +6,6 @@ import { amountOf, dayOrderOf, decimalOf, momentOf, type DayOrder } from "./read
 
 // B188: a CSV file mapped to people or events. Every row becomes one event, as a connector's would.
 
-// RFC 4180: commas, quoted fields with doubled quotes, CRLF or LF. A BOM is dropped.
-export function parseCsv(text: string, comma = ","): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let quoted = false;
-  const s = text.replace(/^\uFEFF/, "");
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i]!;
-    if (quoted) {
-      if (c === '"' && s[i + 1] === '"') ((field += '"'), i++);
-      else if (c === '"') quoted = false;
-      else field += c;
-    } else if (c === '"' && field === "") quoted = true;
-    else if (c === comma) (row.push(field), (field = ""));
-    else if (c === "\n" || c === "\r") {
-      if (c === "\r" && s[i + 1] === "\n") i++;
-      (row.push(field), rows.push(row), (row = []), (field = ""));
-    } else field += c;
-  }
-  if (field !== "" || row.length) (row.push(field), rows.push(row));
-  return rows.filter((r) => r.some((x) => x.trim() !== ""));
-}
-
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 // What a column becomes. Names after a dot: trait.plan, property.total, externalId.crm_id, consent.marketing.
 export const target = z.union([

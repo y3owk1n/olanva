@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "Files straight from Excel",
+    says: "Sales and people come in from a CSV with semicolons, tabs or accents, as Excel saves it in much of Europe. They were refused or misspelt before.",
+    to: "offline",
+  },
+  {
+    on: "2026-12-24",
     title: "Whole days when the clocks change",
     says: "For a few weeks after a clock change, the time Performance compares with was an hour off. It counts whole days now, as do Health and the weekly summary.",
     to: "performance",

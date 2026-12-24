@@ -6,7 +6,7 @@ import { check } from "@olanva/config";
 import { imports, newWriteKey, sources, type Tx } from "@olanva/db";
 import { reportingCurrency } from "@olanva/insights";
 import { connectorQueue } from "@olanva/intake";
-import { importSpec, parseCsv, readingOf, rowEvent, type ImportSpec, type RowIssue } from "@olanva/files";
+import { commaOf, importSpec, parseCsv, readingOf, rowEvent, type ImportSpec, type RowIssue } from "@olanva/files";
 import type { SourceEvent } from "@olanva/plugin-kit";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
@@ -22,7 +22,8 @@ const request = z.object({ csv: z.string().max(20_000_000), file: z.string().max
 
 // The file's rows as events, each with what stops it or what the plan says of it (D15).
 function read(csv: string, spec: ImportSpec, plan: Parameters<typeof check>[0]) {
-  const [header, ...rows] = parseCsv(csv);
+  const [names, ...rows] = parseCsv(csv, commaOf(csv));
+  const header = names?.map((c) => c.trim());
   if (!header) throw new ApiError(400, "the file has no rows");
   if (rows.length > MAX_ROWS)
     throw new ApiError(400, `the file has ${rows.length} rows. Split it into files of at most ${MAX_ROWS}`);
