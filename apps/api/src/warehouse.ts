@@ -54,7 +54,12 @@ export function warehouseRoutes(deps: ApiDeps) {
             newestHour: f!.newest ? new Date(f!.newest).toISOString() : null,
             waiting: f!.waiting,
             failed: f!.failed,
-            loaded: { events: f!.events, erased: f!.erased, blocked: f!.blocked, noConsent: f!.no_consent },
+            loaded: {
+              events: f!.events + (state.earlier?.loaded ?? 0),
+              erased: f!.erased + (state.earlier?.erased ?? 0),
+              blocked: f!.blocked + (state.earlier?.blocked ?? 0),
+              noConsent: f!.no_consent + (state.earlier?.noConsent ?? 0),
+            },
             lastError: last?.error ?? state.lastError ?? null,
           };
         }),

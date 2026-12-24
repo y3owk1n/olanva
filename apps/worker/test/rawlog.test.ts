@@ -4,8 +4,8 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { createIngest } from "@olanva/ingest";
 import type { RawLogLine } from "@olanva/spec";
 import { freshBucket, freshDatabase, seedSource, testS3, type TestDatabase } from "@olanva/testkit";
-import { asSystem, cspReports, events, idHash } from "@olanva/db";
-import { pruneBlockedHosts, pruneEvents } from "../src/maintenance.js";
+import { asSystem, cspReports, events, idHash, warehouseFiles, warehouseState } from "@olanva/db";
+import { pruneBlockedHosts, pruneEvents, pruneWarehouseFiles } from "../src/maintenance.js";
 import { openLines, pruneRawLog, startRawLogWriter } from "../src/rawlog.js";
 
 const s3 = testS3();
@@ -104,6 +104,35 @@ test("B95 raw log days older than the retention are deleted, judged by the day t
   expect(await pruneRawLog(s3, bucket, now, 90)).toBe(2);
   const left = ((await s3.send(new ListObjectsV2Command({ Bucket: bucket }))).Contents ?? []).map((o) => o.Key).sort();
   expect(left).toEqual([keys[5], keys[1], keys[2], keys[4]].sort());
+});
+
+test("B95 what a warehouse remembers of files that are gone goes too, and its totals stay", async () => {
+  const { workspaceId } = await seedSource(t.db, "server");
+  const now = new Date("2026-12-21T03:00:00Z");
+  const file = (day: string, loaded: number) => ({
+    workspaceId,
+    destination: "wh",
+    key: `raw/${day}`,
+    hour: new Date(`${day}T23:00:00Z`),
+    status: "done" as const,
+    report: { loaded, erased: 1, blocked: 0, noConsent: 2 },
+    nextAt: now,
+    updatedAt: now,
+  });
+  await asSystem(t.db, async (tx) => {
+    await tx.insert(warehouseState).values({ workspaceId, destination: "wh", since: now });
+    await tx.insert(warehouseFiles).values([file("2026-01-01", 5), file("2026-09-20", 7), file("2026-09-21", 9)]);
+  });
+  const left = async () =>
+    (await asSystem(t.db, (tx) => tx.select().from(warehouseFiles).orderBy(warehouseFiles.key))).map((f) => f.key);
+  await pruneWarehouseFiles(t.db, 0, now);
+  expect(await left()).toHaveLength(3);
+  await pruneWarehouseFiles(t.db, 90, now);
+  // The last is a day past what the raw log keeps, and could still be listed.
+  expect(await left()).toEqual(["raw/2026-09-21"]);
+  await pruneWarehouseFiles(t.db, 90, new Date(now.getTime() + 86_400_000));
+  const [state] = await asSystem(t.db, (tx) => tx.select().from(warehouseState));
+  expect(state!.earlier).toEqual({ loaded: 21, erased: 3, blocked: 0, noConsent: 6 });
 });
 
 test("B393 events older than the days they are kept go, and 0 keeps them all", async () => {

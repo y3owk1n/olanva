@@ -20,7 +20,7 @@ import {
   secretKeyFromEnv,
 } from "./env.js";
 import { every, perClient } from "./loop.js";
-import { pruneBlockedHosts, pruneEvents, pruneIngestDedup, pruneRollups } from "./maintenance.js";
+import { pruneBlockedHosts, pruneEvents, pruneIngestDedup, pruneRollups, pruneWarehouseFiles } from "./maintenance.js";
 import { expireExports, pollErasures, runPrivacy } from "./privacy.js";
 import { startPulls } from "./sources.js";
 import { pruneRawLog, startRawLogWriter } from "./rawlog.js";
@@ -107,6 +107,7 @@ const loops = [
   every("event prune", 3_600_000, () => pruneEvents(db, keep.events)),
   every("rollup prune", 3_600_000, () => pruneRollups(db, keep.rollups)),
   every("raw log prune", 3_600_000, () => pruneRawLog(s3, bucket, systemClock(), keep.raw)),
+  every("warehouse files prune", 3_600_000, () => pruneWarehouseFiles(db, keep.raw)),
   // Each run checks what is due: audiences every 5 minutes, syncs every 15, queries on their schedule.
   // Two, as each keeps the database busy.
   perClient("audiences", versions, 2, (ws) => evaluateWorkspace(deps, ws)),

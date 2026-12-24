@@ -1,0 +1,1 @@
+ALTER TABLE "warehouse_state" ADD COLUMN "earlier" jsonb;

@@ -18,6 +18,8 @@ export const warehouseState = pgTable(
     leaseUntil: timestamp({ withTimezone: true }),
     lastError: text(),
     lastErrorAt: timestamp({ withTimezone: true }),
+    // What the files no longer in warehouse_files came to.
+    earlier: jsonb().$type<{ loaded: number; erased: number; blocked: number; noConsent: number }>(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.destination] })],
 );

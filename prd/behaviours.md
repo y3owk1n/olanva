@@ -381,7 +381,7 @@ payload a destination module produces. The tag is the build order step in
   click ids, consent and subscriptions, audience memberships, sends, and
   every raw log event for it to one JSON file. However long it reads, nobody's erasure waits for it.
 - B95 [9] Raw log partitions older than the configured retention are
-  deleted.
+  deleted, and what a warehouse remembers of loading them a day later. Its totals stay.
 - B393 [12] Events and the raw log are kept for as many days as the settings say, 90 when they say nothing, and for good
   at 0. A setting that isn't a number of days stops the start in words, before an upgrade changes anything.
 
