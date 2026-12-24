@@ -70,7 +70,8 @@ fi
 right "the image is $new"
 
 # 1. An install of the last release, with a workspace, a tool's key and an order in it.
-last=$(git tag --list 'v*' --sort=-v:refname | head -1)
+# Not one that is this very commit, as its image is still being built.
+last=$(git tag --list 'v*' --no-contains HEAD --sort=-v:refname | head -1)
 [ -n "$last" ] || wrong "no release is tagged here. Fetch the tags first"
 cd "$box"
 git -C "$code" show "$last:deploy/compose.yaml" >compose.yaml
