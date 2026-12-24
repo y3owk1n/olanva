@@ -8,9 +8,13 @@ Be kind. The [code of conduct](CODE_OF_CONDUCT.md) applies everywhere here.
 
 You need three things:
 
-- **Node 26** or later. With nvm, `nvm install` in this folder picks it.
+- **Node 26** or later. With nvm, `nvm install` in this folder picks it. A bare Ubuntu or Debian needs
+  `sudo apt install libatomic1` first.
 - **pnpm**: `npm install -g pnpm`. It switches to the version this project uses by itself.
 - **Docker**, running. It holds the database.
+
+Or only Docker, with an editor that opens [dev containers](https://containers.dev/supporting), such as VS Code.
+Open the clone in it, choose **Reopen in Container**, and run `pnpm dev` when that is done.
 
 On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install).
 
@@ -30,7 +34,7 @@ builds, so it takes a few minutes. When it says **Olanva is ready**, it shows yo
 | http://localhost:8070 | A demo shop, already connected to it |
 
 Click around the demo shop, then watch it arrive in the console. Everything restarts by itself when
-you save.
+you save, and a mistake in the types shows in the terminal.
 
 **Want something to look at?** It starts empty. `pnpm demos` fills three made-up businesses with two
 months of customers, ads and sales. Stop `pnpm dev` first. It is only worth the wait if your change is
@@ -76,8 +80,9 @@ Would a marketer notice it? Tell them, with a line at the top of `apps/console/s
 
 ## 4. Send it
 
-Open a pull request against `main` that says what changed and why. One change each, with commits
-written as `type(scope): short command`, such as `fix(links): keep pasted url`.
+Open a pull request against `main` that says what changed and why. One change each, with a title
+written as `type(scope): short command`, such as `fix(links): keep pasted url`. Yours along the way can
+say anything, as they are usually joined into one commit with that title.
 `feat` and `fix` are what the next release's notes are made of, so keep them for what someone who runs
 Olanva would notice. The rest is `docs`, `test`, `refactor`, `chore` or `build`.
 The same checks run on your pull request by themselves, with the browser tests and an install.
@@ -86,12 +91,11 @@ By sending it you agree to share it under the [Apache 2.0 licence](LICENSE).
 
 ## When it doesn't work
 
-|                                       |                                                                             |
-| ------------------------------------- | --------------------------------------------------------------------------- |
-| "This machine is not ready yet"       | It lists what to put right                                                  |
-| Node says `libatomic.so.1` is missing | `sudo apt install libatomic1`, on a bare Ubuntu or Debian                   |
-| You lost the login                    | It is in `.dev-login`, unless you changed it                                |
-| Something is odd after an update      | Stop it, then `pnpm install` and `pnpm dev`                                 |
-| You want to start over                | `docker compose down -v`, then `pnpm dev`. It deletes all local Olanva data |
+|                                  |                                                                             |
+| -------------------------------- | --------------------------------------------------------------------------- |
+| "This machine is not ready yet"  | It lists what to put right                                                  |
+| You lost the login               | It is in `.dev-login`, unless you changed it                                |
+| Something is odd after an update | Stop it, then `pnpm install` and `pnpm dev`                                 |
+| You want to start over           | `docker compose down -v`, then `pnpm dev`. It deletes all local Olanva data |
 
 Still stuck? Open an issue with what you ran and what it said.
