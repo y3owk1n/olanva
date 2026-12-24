@@ -4,7 +4,8 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { createIngest } from "@olanva/ingest";
 import type { RawLogLine } from "@olanva/spec";
 import { freshBucket, freshDatabase, seedSource, testS3, type TestDatabase } from "@olanva/testkit";
-import { asSystem, idHash } from "@olanva/db";
+import { asSystem, events, idHash } from "@olanva/db";
+import { pruneEvents } from "../src/maintenance.js";
 import { openLines, pruneRawLog, startRawLogWriter } from "../src/rawlog.js";
 
 const s3 = testS3();
@@ -97,8 +98,31 @@ test("B95 raw log days older than the retention are deleted, judged by the day t
     "exports/not-raw.json",
   ];
   for (const k of keys) await put(k);
+  // B393: 0 keeps everything.
+  expect(await pruneRawLog(s3, bucket, now, 0)).toBe(0);
   // Written today, so an object's modified time says nothing of its day.
   expect(await pruneRawLog(s3, bucket, now, 90)).toBe(2);
   const left = ((await s3.send(new ListObjectsV2Command({ Bucket: bucket }))).Contents ?? []).map((o) => o.Key).sort();
   expect(left).toEqual([keys[5], keys[1], keys[2], keys[4]].sort());
+});
+
+test("B393 events older than the days they are kept go, and 0 keeps them all", async () => {
+  const { workspaceId, sourceId } = await seedSource(t.db, "server");
+  const now = new Date("2026-12-21T03:00:00Z");
+  const old = (eventId: string, days: number) => ({
+    workspaceId,
+    sourceId,
+    eventId,
+    type: "track",
+    name: "E",
+    receivedAt: new Date(now.getTime() - days * 86_400_000),
+    body: { type: "track", event: "E", messageId: eventId },
+  });
+  await asSystem(t.db, (tx) => tx.insert(events).values([old("new", 1), old("old", 91), old("older", 900)]));
+  const left = async () =>
+    (await asSystem(t.db, (tx) => tx.select({ id: events.eventId }).from(events))).map((r) => r.id).sort();
+  await pruneEvents(t.db, 0, now);
+  expect(await left()).toEqual(["new", "old", "older"]);
+  await pruneEvents(t.db, 90, now);
+  expect(await left()).toEqual(["new"]);
 });

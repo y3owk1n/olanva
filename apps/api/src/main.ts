@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { serve } from "@hono/node-server";
 import { createAuth, ssoFromEnv } from "@olanva/auth";
 import { PRIVATE_RANGES } from "@olanva/cookies";
-import { address, secretKey } from "@olanva/config";
+import { address, days, secretKey } from "@olanva/config";
 import type { Server } from "node:http";
 import { connect, diskRoom, health, stopWell } from "@olanva/db";
 import { catalogue } from "@olanva/catalogue";
@@ -24,10 +24,12 @@ function env(name: string): string {
 let key: Buffer;
 let publicUrl: string;
 let out: Outgoing;
+let rollupDays: number;
 try {
   key = secretKey(process.env["OLANVA_SECRET_KEY"]);
   publicUrl = address("OLANVA_PUBLIC_URL", env("OLANVA_PUBLIC_URL"), true);
   out = outgoing(process.env["OLANVA_PRIVATE_HOSTS"]);
+  rollupDays = days("OLANVA_ROLLUP_DAYS", process.env["OLANVA_ROLLUP_DAYS"], 1);
 } catch (err) {
   process.stderr.write(`${(err as Error).message}\n`);
   process.exit(1);
@@ -119,7 +121,7 @@ const app = createApi({
   remember: { over: 1_000, keep: 5 * 60_000 },
   consoleDir,
   mail: !!process.env["OLANVA_SMTP_URL"],
-  rollupDays: Number(process.env["OLANVA_ROLLUP_DAYS"] ?? 90),
+  rollupDays,
   ...(collectorUrl ? { collectorUrl } : {}),
 });
 const port = Number(process.env["PORT"] ?? 8080);

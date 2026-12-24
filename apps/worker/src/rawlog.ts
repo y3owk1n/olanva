@@ -123,8 +123,9 @@ export async function children(s3: S3Client, bucket: string, prefix: string): Pr
 }
 
 // B95: day partitions older than the retention go, judged by their dt= (the day received),
-// never by when the object was written. Returns how many objects went.
+// never by when the object was written. 0 keeps them for good (B393). Returns how many objects went.
 export async function pruneRawLog(s3: S3Client, bucket: string, now: Date, days: number): Promise<number> {
+  if (!days) return 0;
   const cutoff = new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
   let gone = 0;
   for (const ws of await children(s3, bucket, "raw/"))

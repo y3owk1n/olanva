@@ -13,7 +13,7 @@ afterEach(async () => {
 });
 
 const SETUP = fileURLToPath(new URL("../dist/setup.js", import.meta.url));
-async function setup(url: string, key: Buffer, at = "https://olanva.shop.example") {
+async function setup(url: string, key: Buffer, at = "https://olanva.shop.example", more: object = {}) {
   const p = spawn(process.execPath, [SETUP], {
     env: {
       PATH: process.env["PATH"],
@@ -25,6 +25,7 @@ async function setup(url: string, key: Buffer, at = "https://olanva.shop.example
       S3_BUCKET: `setup-${randomBytes(4).toString("hex")}`,
       AWS_ACCESS_KEY_ID: S3_TEST.accessKeyId,
       AWS_SECRET_ACCESS_KEY: S3_TEST.secretAccessKey,
+      ...more,
     },
   });
   let said = "";
@@ -94,6 +95,24 @@ test("B387 setup takes an address with a slash at the end, and stops at one it c
   const slash = await setup(empty.url, randomBytes(32), "https://olanva.shop.example/");
   expect(slash.code).toBe(0);
   expect(slash.said).toContain("https://olanva.shop.example/start#");
+});
+
+test("B393 setup stops at a number of days it can't read before changing anything, and takes 0", async () => {
+  const empty = await freshWarehouseDatabase();
+  after.push(empty.drop);
+  const keep = (more: object) => setup(empty.url, randomBytes(32), undefined, more);
+  for (const [name, value] of [
+    ["OLANVA_EVENT_RETENTION_DAYS", "90d"],
+    ["OLANVA_RAW_RETENTION_DAYS", "-1"],
+    // An audience has to look at some days.
+    ["OLANVA_ROLLUP_DAYS", "0"],
+  ] as const) {
+    const r = await keep({ [name]: value });
+    expect(r.code).toBe(1);
+    expect(r.said).toContain(`${name} is a number of days`);
+  }
+  expect(await empty.query("select 1 from pg_namespace where nspname = 'drizzle'")).toHaveLength(0);
+  expect(await keep({ OLANVA_EVENT_RETENTION_DAYS: "0", OLANVA_RAW_RETENTION_DAYS: "" })).toMatchObject({ code: 0 });
 });
 
 test("B386 setup waits for a database that is still starting", async () => {

@@ -1,6 +1,6 @@
 import { S3Client } from "@aws-sdk/client-s3";
 import { createTransport } from "nodemailer";
-import { address, secretKey } from "@olanva/config";
+import { address, days, secretKey } from "@olanva/config";
 import { outgoing, type Outgoing } from "@olanva/outgoing";
 import type { Mailer } from "./alerts.js";
 
@@ -45,6 +45,21 @@ export function mailerFromEnv(): Mailer | undefined {
   return async (to, subject, text, html) => {
     await transport.sendMail({ from, to, subject, text, ...(html && { html }) });
   };
+}
+
+// How long events, the raw log and what audiences look at are kept. 0 keeps the first two for good.
+export function retentionFromEnv() {
+  const of = (name: string, least: 0 | 1) => days(name, process.env[name], least);
+  try {
+    return {
+      events: of("OLANVA_EVENT_RETENTION_DAYS", 0),
+      raw: of("OLANVA_RAW_RETENTION_DAYS", 0),
+      rollups: of("OLANVA_ROLLUP_DAYS", 1),
+    };
+  } catch (err) {
+    process.stderr.write(`${(err as Error).message}\n`);
+    process.exit(1);
+  }
 }
 
 // B390: how what was typed in the console is reached.

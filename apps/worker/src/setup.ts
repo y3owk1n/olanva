@@ -3,11 +3,13 @@ import { decryptSecrets } from "@olanva/config";
 import { CreateBucketCommand, HeadBucketCommand } from "@aws-sdk/client-s3";
 import { asSystem, connect, connections, migrate } from "@olanva/db";
 import { fillVisits } from "@olanva/insights";
-import { env, publicUrlFromEnv, s3FromEnv, secretKeyFromEnv } from "./env.js";
+import { env, publicUrlFromEnv, retentionFromEnv, s3FromEnv, secretKeyFromEnv } from "./env.js";
 
 // Run once before the other roles start, and again after each upgrade.
 const key = secretKeyFromEnv();
 const url = publicUrlFromEnv();
+// Only looked at, so a wrong one stops an upgrade while the version before still runs.
+retentionFromEnv();
 try {
   await migrate(env("DATABASE_URL"));
 } catch (err) {

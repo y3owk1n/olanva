@@ -10,7 +10,15 @@ import { sendSummaries } from "./summaries.js";
 import { evaluateAudiences } from "./audiences/evaluate.js";
 import { syncAudiences } from "./audiences/sync.js";
 import { runTraitQueries } from "./audiences/traits.js";
-import { env, mailerFromEnv, outgoingFromEnv, publicUrlFromEnv, s3FromEnv, secretKeyFromEnv } from "./env.js";
+import {
+  env,
+  mailerFromEnv,
+  outgoingFromEnv,
+  publicUrlFromEnv,
+  retentionFromEnv,
+  s3FromEnv,
+  secretKeyFromEnv,
+} from "./env.js";
 import { every } from "./loop.js";
 import { pruneEvents, pruneIngestDedup, pruneRollups } from "./maintenance.js";
 import { expireExports, pollErasures, runPrivacy } from "./privacy.js";
@@ -30,9 +38,7 @@ import { runWarehouses } from "./warehouse.js";
 const key = secretKeyFromEnv();
 const publicUrl = publicUrlFromEnv();
 const out = outgoingFromEnv();
-const retentionDays = Number(process.env["OLANVA_EVENT_RETENTION_DAYS"] ?? 90);
-const rollupDays = Number(process.env["OLANVA_ROLLUP_DAYS"] ?? 90);
-const rawDays = Number(process.env["OLANVA_RAW_RETENTION_DAYS"] ?? 90);
+const keep = retentionFromEnv();
 const db = connect(env("DATABASE_URL"));
 // The admin's plugins (D30), before anything routes or syncs, then kept in step (B235).
 const plugins = new Plugins(db, { dir: process.env["OLANVA_PLUGIN_DIR"] ?? "plugins" });
@@ -95,9 +101,9 @@ const loops = [
       })),
   ),
   every("dedup prune", 3_600_000, async () => void (await pruneIngestDedup(db))),
-  every("event prune", 3_600_000, () => pruneEvents(db, retentionDays)),
-  every("rollup prune", 3_600_000, () => pruneRollups(db, rollupDays)),
-  every("raw log prune", 3_600_000, () => pruneRawLog(s3, bucket, systemClock(), rawDays)),
+  every("event prune", 3_600_000, () => pruneEvents(db, keep.events)),
+  every("rollup prune", 3_600_000, () => pruneRollups(db, keep.rollups)),
+  every("raw log prune", 3_600_000, () => pruneRawLog(s3, bucket, systemClock(), keep.raw)),
   // Each run checks what is due: audiences every 5 minutes, syncs every 15, queries on their schedule.
   every("audiences", 60_000, () => evaluateAudiences(deps)),
   every("audience syncs", 60_000, () => syncAudiences(deps)),

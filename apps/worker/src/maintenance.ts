@@ -19,7 +19,9 @@ export async function pruneIngestDedup(db: Db): Promise<number> {
 }
 
 // Routed events and their deliveries older than the retention window (OLANVA_EVENT_RETENTION_DAYS).
+// 0 keeps them for good (B393).
 export async function pruneEvents(db: Db, days: number, now = new Date()): Promise<void> {
+  if (!days) return;
   const before = new Date(now.getTime() - days * 86_400_000);
   // A few at a time, so a day of a busy site never holds the tables or fills the disk with one change.
   for (let gone = PART; gone === PART;)
