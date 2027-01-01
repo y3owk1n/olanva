@@ -562,8 +562,8 @@ importers:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261216.1)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
       nodemailer:
-        specifier: 10.6.8
-        version: 10.6.8
+        specifier: 11.2.1
+        version: 11.2.1
     devDependencies:
       '@olanva/ingest':
         specifier: workspace:*
@@ -4566,8 +4566,8 @@ packages:
       encoding:
         optional: true
 
-  nodemailer@10.6.8:
-    resolution: {integrity: sha512-Z4WeCSM29G73P3h4ootS2M78AmFIqj5Th4mPT4oiJCZQr+UARQjS41qrqVGvdnt6roD341TXliqT0tuqD1Gg1A==}
+  nodemailer@11.2.1:
+    resolution: {integrity: sha512-bjW3l134tbQcvQ0Bdg82Mk7j3iFabm1RIG4TMlL4E/T8cdytAixG5g4z4CnnXaBmqQinqGIVOV5me/md0Hm8Jw==}
     engines: {node: '>=20.0.0'}
 
   obj-case@0.2.1:
@@ -7457,7 +7457,7 @@ snapshots:
     dependencies:
       whatwg-url: 5.0.0
 
-  nodemailer@10.6.8: {}
+  nodemailer@11.2.1: {}
 
   obj-case@0.2.1: {}
 
