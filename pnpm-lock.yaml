@@ -323,8 +323,8 @@ importers:
         specifier: 5.3.1
         version: 5.3.1
       '@fontsource-variable/ysabeau-office':
-        specifier: 5.3.1
-        version: 5.3.1
+        specifier: 6.0.0
+        version: 6.0.0
     devDependencies:
       '@fontsource-variable/jetbrains-mono':
         specifier: 5.3.1
@@ -2280,8 +2280,8 @@ packages:
   '@fontsource-variable/jetbrains-mono@5.3.1':
     resolution: {integrity: sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg==}
 
-  '@fontsource-variable/ysabeau-office@5.3.1':
-    resolution: {integrity: sha512-e29UGn+ZQblGFaZYQPMtODObQ7p3EsNAm2x3B9lQ/8XDM3QbP0rYRfLlXLrv572XeplMxAE6AKEqL7ar/T5oHQ==}
+  '@fontsource-variable/ysabeau-office@6.0.0':
+    resolution: {integrity: sha512-vt973NQ3atcZuEC64tJa1CRWJ1o5pQg4VvhJenuFc4R58ABY16rrk4AdCjqe8R4wmxdLkmb7cxM9WdGBBCx+QQ==}
 
   '@hono/node-server@2.1.13':
     resolution: {integrity: sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==}
@@ -5610,7 +5610,7 @@ snapshots:
 
   '@fontsource-variable/jetbrains-mono@5.3.1': {}
 
-  '@fontsource-variable/ysabeau-office@5.3.1': {}
+  '@fontsource-variable/ysabeau-office@6.0.0': {}
 
   '@hono/node-server@2.1.13(hono@5.0.3)':
     dependencies:
