@@ -31,7 +31,7 @@
     "@olanva/plugins": "workspace:*",
     "@olanva/spec": "workspace:*",
     "drizzle-orm": "0.45.4",
-    "nodemailer": "10.6.8"
+    "nodemailer": "11.2.1"
   },
   "devDependencies": {
     "@olanva/ingest": "workspace:*",
