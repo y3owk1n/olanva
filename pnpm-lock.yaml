@@ -320,8 +320,8 @@ importers:
   apps/console:
     dependencies:
       '@fontsource-variable/hanken-grotesk':
-        specifier: 5.3.1
-        version: 5.3.1
+        specifier: 6.0.0
+        version: 6.0.0
       '@fontsource-variable/ysabeau-office':
         specifier: 5.3.1
         version: 5.3.1
@@ -2274,8 +2274,8 @@ packages:
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
 
-  '@fontsource-variable/hanken-grotesk@5.3.1':
-    resolution: {integrity: sha512-ySeVPck2WO9F12RQchVM102SIfKWVR7mnP0cMBMO9XN2hKduqluDJkZ3mCVKRcWP9YaZj4ZZ9gKNitzGc9izFA==}
+  '@fontsource-variable/hanken-grotesk@6.0.0':
+    resolution: {integrity: sha512-sVO95FnG5UXGia0PJbsV6Gcu5UDbvlSMWw9kBfS2QLZinXQUIdTikhVhK9xZMR7yU61C+nTSFd62bDMJvKbYQg==}
 
   '@fontsource-variable/jetbrains-mono@5.3.1':
     resolution: {integrity: sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg==}
@@ -5606,7 +5606,7 @@ snapshots:
 
   '@floating-ui/utils@0.2.13': {}
 
-  '@fontsource-variable/hanken-grotesk@5.3.1': {}
+  '@fontsource-variable/hanken-grotesk@6.0.0': {}
 
   '@fontsource-variable/jetbrains-mono@5.3.1': {}
 
