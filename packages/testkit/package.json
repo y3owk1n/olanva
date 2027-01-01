@@ -14,7 +14,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1194.0",
+    "@aws-sdk/client-s3": "3.1197.0",
     "@olanva/db": "workspace:*",
     "pg": "8.23.1"
   },

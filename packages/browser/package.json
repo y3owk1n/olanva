@@ -20,6 +20,6 @@
     "@olanva/consent": "workspace:*",
     "@olanva/ids": "workspace:*",
     "@olanva/plugin-kit": "workspace:*",
-    "tsdown": "0.23.11"
+    "tsdown": "0.23.12"
   }
 }
